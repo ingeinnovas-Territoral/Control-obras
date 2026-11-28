@@ -173,9 +173,10 @@ function tarjetaNube() {
   const caja = h("div", { class: "tarjeta nube" });
   const pintar = () => {
     const e = estadoNube(); caja.innerHTML = "";
+    const poner = (...xs) => caja.append(...xs.filter(Boolean));
     if (e.conectado) {
       caja.className = "tarjeta nube on";
-      caja.append(h("div", { class: "nube-top" }, ico("nube"), h("div", {}, h("div", { class: "t-nom" }, e.bajando ? "Recibiendo cambios…" : "Sincronizado en la nube"),
+      poner(h("div", { class: "nube-top" }, ico("nube"), h("div", {}, h("div", { class: "t-nom" }, e.bajando ? "Recibiendo cambios…" : "Sincronizado en la nube"),
           h("div", { class: "t-sub" }, `${e.correo}${e.ultima ? " · última subida " + new Date(e.ultima).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}`))),
         e.error ? h("div", { class: "nota rojo" }, e.error) : null,
         h("details", { class: "opcional" }, h("summary", {}, "Opciones"),
@@ -183,7 +184,7 @@ function tarjetaNube() {
           h("button", { class: "btn mini sec", onclick: async () => { if (confirm("¿Salir de la nube en este equipo? Lo guardado aquí se conserva.")) { await salir(); pintar(); } } }, "Salir de la cuenta")));
     } else {
       caja.className = "tarjeta nube";
-      caja.append(h("div", { class: "nube-top" }, ico("nube"), h("div", {}, h("div", { class: "t-nom" }, "Ver sus obras en el iPad y el computador"),
+      poner(h("div", { class: "nube-top" }, ico("nube"), h("div", {}, h("div", { class: "t-nom" }, "Ver sus obras en el iPad y el computador"),
           h("div", { class: "t-sub" }, `Entre con ${CORREO_PERMITIDO} y todo queda sincronizado entre sus equipos.`))),
         e.error ? h("div", { class: "nota rojo" }, e.error) : null,
         h("button", { class: "btn", onclick: async () => { if (!navigator.onLine) return alert("Necesita internet para entrar."); try { await entrarConGoogle(); } catch (err) { alert(err.message); } } }, "Entrar con Google"),
