@@ -313,6 +313,7 @@ async function vistaResumen(id) {
       h("button", { class: "tile verde", onclick: () => tomarFotos(id) }, ico("camara"), "Foto rápida"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/avance/nuevo`) }, ico("avance"), "Registrar avance"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/gastos/nuevo`) }, ico("plata"), "Registrar gasto"),
+      h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Obligación con el maestro"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/almacen`) }, ico("obra"), "Almacén"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/tablero`) }, ico("avance"), "Tablero · ¿cómo va la plata?"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/sst`) }, ico("alerta"), "SST · permisos y charlas")),
@@ -670,6 +671,7 @@ async function vistaGastos(id) {
   pantalla("Gastos de la obra", { atras: `#/obra/${id}/resumen`, subtitulo: d.obra.nombre },
     h("div", { class: "kpis" }, kpi("Total gastado", pesos(total), `${gastos.length} gasto(s)`), kpi("Este mes", pesos(delMes), "")),
     h("button", { class: "btn grande verde", onclick: () => ir(`#/obra/${id}/gastos/nuevo`) }, ico("sumar"), "Registrar gasto"),
+    h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Nueva obligación con el maestro"),
     h("button", { class: "btn sec", onclick: () => exportarInformeGastos(id) }, ico("doc"), "Exportar informe de gastos (PDF)"),
     h("a", { class: "tarjeta fila", href: `#/obra/${id}/contratos` },
       h("div", {}, h("div", { class: "t-nom" }, "Contratos y compromisos"),
@@ -692,6 +694,10 @@ async function vistaFormGasto(id, gId, fechaIni) {
     h("label", { class: "campo" }, h("span", {}, "Cantidad que entra"), h("input", { name: "a_cantidad", inputmode: "decimal", placeholder: "Ej. 20" }))) : null;
   if (contratoPre) { g.contratoId = contratoPre; contratoPre = null; }
   const contratos = (await db.deObra("contratos", id)).sort((a, b) => a.numero - b.numero);
+  // abono a un contrato: se llenan solos el tipo, el beneficiario y el detalle
+  const cPre = !g.id && g.contratoId ? contratos.find(c => c.id === g.contratoId) : null;
+  if (cPre) { if (TIPOS_GASTO.includes(cPre.tipo)) g.tipo = cPre.tipo; else if (cPre.tipo === "Subcontrato") g.tipo = "Mano de obra";
+    g.proveedor = g.proveedor || cPre.contratista; g.detalle = g.detalle || `Abono contrato N.º ${cPre.numero} – ${cPre.objeto || cPre.tipo}`; }
   const nuevoC = h("div", { class: "nuevo-contrato", hidden: true }, h("p", { class: "nota" }, "Se crea el contrato con este abono. Llene sus datos:"), camposContrato({ tipo: "Mano de obra" }));
   const selC = h("select", { name: "contratoId", onchange: () => { nuevoC.hidden = selC.value !== "+nuevo"; } },
     h("option", { value: "" }, "— No es abono a un contrato —"),
@@ -807,13 +813,14 @@ async function vistaContratos(id) {
     k.filas.length ? k.filas.map(f => tarjetaContrato(f, id)) : h("div", { class: "vacio" }, "Sin contratos registrados."),
     tabs(id, "gastos"));
 }
-function camposContrato(c) {
+function camposContrato(c, personal = []) {
   const sel = h("select", { name: "c_tipo" }, TIPOS_CONTRATO.map(t => h("option", { selected: c.tipo === t }, t)));
   const valor = campoPesos("c_valor", c.valor);
   return h("div", { class: "form" },
     h("div", { class: "fila2" }, h("label", { class: "campo" }, h("span", {}, "Tipo"), sel),
       h("label", { class: "campo" }, h("span", {}, "Fecha límite"), h("input", { type: "date", name: "c_fecha", value: c.fechaLimite || "" }))),
-    h("label", { class: "campo" }, h("span", {}, "Contratista / acreedor"), h("input", { name: "c_contratista", value: c.contratista || "", placeholder: "Maestro Juan, Ferretería…" })),
+    h("label", { class: "campo" }, h("span", {}, "Contratista / acreedor"), h("input", { name: "c_contratista", value: c.contratista || "", placeholder: "Maestro Juan, Ferretería…", list: "lista-contratistas" }),
+      h("datalist", { id: "lista-contratistas" }, personal.map(p => h("option", { value: p.nombre })))),
     h("label", { class: "campo" }, h("span", {}, "Objeto / concepto"), h("input", { name: "c_objeto", value: c.objeto || "", placeholder: "Mano de obra pintura, crédito materiales…" })),
     h("label", { class: "campo" }, h("span", {}, "Valor pactado ($)"), valor));
 }
@@ -834,7 +841,8 @@ async function nuevoNumeroContrato(id) {
 }
 async function vistaFormContrato(id, cId) {
   const d = await cargarObra(id);
-  const c = cId !== "nuevo" ? await db.uno("contratos", cId) : { obraId: id, tipo: "Mano de obra", creado: new Date().toISOString() };
+  const esNuevo = cId === "nuevo" || cId === "maestro";
+  const c = !esNuevo ? await db.uno("contratos", cId) : { obraId: id, tipo: "Mano de obra", objeto: cId === "maestro" ? "Mano de obra" : "", creado: new Date().toISOString() };
   if (!c) return ir(`#/obra/${id}/contratos`);
   const k = await datosContratos(id); const f = k.filas.find(x => x.c.id === c.id);
   const abonos = k.gastos.filter(g => g.contratoId && g.contratoId === c.id).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
@@ -844,15 +852,19 @@ async function vistaFormContrato(id, cId) {
       if (!c.contratista) return alert("Escriba el contratista o acreedor.");
       if (!c.valor && !confirm("No escribió el valor pactado. ¿Guardar así? (quedará marcado como pendiente de valor)")) return;
       try { if (!c.numero) c.numero = await nuevoNumeroContrato(id); } catch (e) { return alert(e.message); }
-      await db.guardar("contratos", c); toast("Contrato guardado"); ir(`#/obra/${id}/contratos`);
-    } }, camposContrato(c), h("button", { class: "btn grande", type: "submit" }, "Guardar contrato"));
-  pantalla(cId === "nuevo" ? "Nuevo contrato" : `Contrato N.º ${c.numero}`, { atras: `#/obra/${id}/contratos`, subtitulo: d.obra.nombre },
+      await db.guardar("contratos", c); toast("Obligación guardada");
+      if (esNuevo && confirm(`Quedó la obligación N.º ${c.numero} con ${c.contratista} por ${pesos(c.valor)}.\n\n¿Le dio un anticipo o abono hoy? Se registra como gasto y se descuenta del saldo.`)) { contratoPre = c.id; history.replaceState(null, "", `#/obra/${id}/contratos/${c.id}`); return ir(`#/obra/${id}/gastos/nuevo`); }
+      if (esNuevo) { history.replaceState(null, "", `#/obra/${id}/contratos`); return rutear(); }
+      ir(`#/obra/${id}/contratos`);
+    } }, camposContrato(c, d.personal), h("button", { class: "btn grande", type: "submit" }, "Guardar"));
+  pantalla(cId === "maestro" ? "Obligación con el maestro" : cId === "nuevo" ? "Nuevo contrato" : `Contrato N.º ${c.numero}`, { atras: `#/obra/${id}/contratos`, subtitulo: d.obra.nombre },
     f ? h("div", { class: "kpis" }, kpi("Abonado", pesos(f.abonado), `${abonos.length} abono(s)`), kpi("Saldo", pesos(Math.max(0, f.saldo)), f.estado[0])) : null,
     form,
-    cId !== "nuevo" ? h("section", {}, h("h2", {}, "Abonos"),
+    esNuevo ? h("p", { class: "nota" }, "El valor pactado queda como \"por pagar\" en el tablero, en el informe de gastos y en su Excel (hoja GASTOS, tabla de contratos). Cada abono que registre como gasto se descuenta solo del saldo.") : null,
+    !esNuevo ? h("section", {}, h("h2", {}, "Abonos"),
       abonos.length ? abonos.map(g => filaGasto(g, id)) : h("div", { class: "nota" }, "Sin abonos todavía."),
       h("button", { class: "btn sec", onclick: () => { contratoPre = c.id; ir(`#/obra/${id}/gastos/nuevo`); } }, ico("plata"), "Registrar abono a este contrato")) : null,
-    cId !== "nuevo" ? h("button", { class: "btn peligro", onclick: async () => {
+    !esNuevo ? h("button", { class: "btn peligro", onclick: async () => {
       if (!confirm(abonos.length ? `Este contrato tiene ${abonos.length} abono(s). Si lo borra, esos gastos se conservan pero quedan sin contrato. ¿Borrar?` : "¿Borrar este contrato?")) return;
       for (const g of abonos) { delete g.contratoId; await db.guardar("gastos", g); }
       await db.borrar("contratos", c.id); ir(`#/obra/${id}/contratos`); } }, "Borrar contrato") : null);
