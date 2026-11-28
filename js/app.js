@@ -4,6 +4,7 @@ import { extraerTexto, extraerDatos, filasDocumento } from "./contrato.js";
 import { llenarExcel, leerBase } from "./miexcel.js";
 import { informeGastosPDF } from "./informe.js";
 import { iniciarSST, rutaSST, habilitacion, pendientesInicio } from "./sst.js";
+import { iniciarNube, entrarConGoogle, entrarConClave, salir, sincronizar, estadoNube, alCambiarNube, CORREO_PERMITIDO } from "./nube.js";
 
 const EMPRESAS = {
   "FLASSSERVIC S.A.S.": { nit: "900.740.386-7", lema: "Construimos soluciones, transformamos territorios", logo: "icons/logo-flassservic.png" },
@@ -149,6 +150,7 @@ async function vistaInicio() {
       h("div", { class: "t-pie" }, h("span", {}, "Avance " + pct(d.avance)), h("span", {}, ult ? "Última bitácora " + fechaCorta(ult) : "Sin bitácora"))));
   }
   pantalla("Control de Obras", { subtitulo: "Sus obras" },
+    tarjetaNube(),
     tarjetas.length ? tarjetas : h("div", { class: "vacio" }, "Todavía no hay obras. Cree la primera."),
     h("div", { class: "mosaico" },
     h("button", { class: "tile", onclick: () => ir("#/nueva") }, ico("sumar"), "Nueva obra"),
@@ -164,6 +166,47 @@ async function vistaInicio() {
       h("p", { class: "nota" }, "Mientras se activa la nube, los datos viven en este celular. Saque una copia cada semana y guárdela en su correo o en Archivos."),
       h("button", { class: "btn sec", onclick: copiaSeguridad }, "Descargar copia de seguridad"),
       h("label", { class: "btn sec" }, "Restaurar una copia", h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: restaurarCopia }))));
+}
+
+// ------------------------------------------------------------------ nube: iPhone, iPad y computador con la misma información
+function tarjetaNube() {
+  const caja = h("div", { class: "tarjeta nube" });
+  const pintar = () => {
+    const e = estadoNube(); caja.innerHTML = "";
+    if (e.conectado) {
+      caja.className = "tarjeta nube on";
+      caja.append(h("div", { class: "nube-top" }, ico("nube"), h("div", {}, h("div", { class: "t-nom" }, e.bajando ? "Recibiendo cambios…" : "Sincronizado en la nube"),
+          h("div", { class: "t-sub" }, `${e.correo}${e.ultima ? " · última subida " + new Date(e.ultima).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : ""}`))),
+        e.error ? h("div", { class: "nota rojo" }, e.error) : null,
+        h("details", { class: "opcional" }, h("summary", {}, "Opciones"),
+          h("button", { class: "btn mini sec", onclick: () => { sincronizar(); toast("Sincronizando…"); } }, "Sincronizar ahora"),
+          h("button", { class: "btn mini sec", onclick: async () => { if (confirm("¿Salir de la nube en este equipo? Lo guardado aquí se conserva.")) { await salir(); pintar(); } } }, "Salir de la cuenta")));
+    } else {
+      caja.className = "tarjeta nube";
+      caja.append(h("div", { class: "nube-top" }, ico("nube"), h("div", {}, h("div", { class: "t-nom" }, "Ver sus obras en el iPad y el computador"),
+          h("div", { class: "t-sub" }, `Entre con ${CORREO_PERMITIDO} y todo queda sincronizado entre sus equipos.`))),
+        e.error ? h("div", { class: "nota rojo" }, e.error) : null,
+        h("button", { class: "btn", onclick: async () => { if (!navigator.onLine) return alert("Necesita internet para entrar."); try { await entrarConGoogle(); } catch (err) { alert(err.message); } } }, "Entrar con Google"),
+        h("details", { class: "opcional" }, h("summary", {}, "¿No funciona Google? Entrar con correo y clave"),
+          h("p", { class: "nota" }, `La primera vez se crea la clave y le llega un correo a ${CORREO_PERMITIDO} para confirmarla.`),
+          h("form", { class: "form", onsubmit: async ev => { ev.preventDefault(); const fd = new FormData(ev.target);
+            try { const r = await entrarConClave(fd.get("correo"), fd.get("clave"));
+              if (r === "verificar") alert(`Le enviamos un correo a ${CORREO_PERMITIDO}. Abra el enlace para confirmar y luego vuelva a tocar Entrar.`); }
+            catch (err) { alert(err.message); } } },
+            h("input", { name: "correo", type: "email", value: CORREO_PERMITIDO, autocomplete: "username" }),
+            h("input", { name: "clave", type: "password", placeholder: "Clave (mínimo 6 caracteres)", autocomplete: "current-password", required: true, minlength: 6 }),
+            h("button", { class: "btn sec", type: "submit" }, "Entrar"))));
+    }
+  };
+  pintar();
+  alCambiarNube(() => { if (caja.isConnected) pintar(); });
+  return caja;
+}
+// cuando llegan datos de otro equipo: se repinta si no está llenando un formulario
+const FORMULARIO = /\/(nuevo|nueva|datos|m\/|mov\/|sst\/r\/|sst\/trab|sst\/emergencias)|\/(bitacora|avance|gastos|contratos)\/[^/]+/;
+function alRecibirNube(n) {
+  if (FORMULARIO.test(location.hash) || document.querySelector(".hoja-capa")) return toast(`Llegaron ${n} cambio(s) de otro equipo`);
+  rutear();
 }
 
 async function borrarObra(id, nombre) {
@@ -1591,6 +1634,7 @@ async function rutear() {
 iniciarSST({ h, db, pantalla, tabs, ico, toast, ir, hoy, fechaCorta, cargarObra, comprimir, entregarArchivo, EMPRESAS });
 addEventListener("hashchange", rutear);
 rutear();
+iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 if (navigator.storage?.persist) navigator.storage.persist();

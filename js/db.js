@@ -2,7 +2,7 @@
 // guarda lo que falta por subir cuando se conecte la sincronización en la nube.
 const DB_NAME = "control-obras";
 const DB_VER = 5;
-const STORES = ["obras", "items", "personal", "bitacora", "avances", "fotos", "gastos", "contratos", "materiales", "movimientos", "documentos", "sst", "tareasSST", "pendientes"];
+export const STORES = ["obras", "items", "personal", "bitacora", "avances", "fotos", "gastos", "contratos", "materiales", "movimientos", "documentos", "sst", "tareasSST", "pendientes"];
 
 let _db = null;
 function abrir() {
@@ -128,3 +128,29 @@ function blobA64(b) {
 const oyentes = new Set();
 export function alCambiar(fn) { oyentes.add(fn); }
 function avisar() { for (const fn of oyentes) try { fn(); } catch (e) { console.error(e); } }
+
+// ------------------------------------------------------------------ apoyo para la sincronización en la nube
+export async function pendientes() {
+  const db = await abrir();
+  return reqP(db.transaction("pendientes").objectStore("pendientes").getAll());
+}
+// quita un pendiente solo si no cambió mientras se subía
+export async function quitarPendiente(id, ts) {
+  await tx("pendientes", "readwrite", t => {
+    const os = t.objectStore("pendientes"); const r = os.get(id);
+    r.onsuccess = () => { if (r.result && r.result.ts === ts) os.delete(id); };
+  });
+}
+// lo que llega de otro equipo se guarda sin volver a ponerlo en la cola
+export async function ponerRemoto(store, obj) { await tx(store, "readwrite", t => t.objectStore(store).put(obj)); }
+export async function borrarRemoto(store, id) { await tx(store, "readwrite", t => t.objectStore(store).delete(id)); }
+// pone en la cola todo lo que hay en el celular (primera subida)
+export async function encolarTodo() {
+  for (const s of STORES) {
+    if (s === "pendientes") continue;
+    const regs = await todos(s);
+    await tx("pendientes", "readwrite", t => { const pe = t.objectStore("pendientes");
+      for (const r of regs) pe.put({ id: s + ":" + r.id, store: s, recId: r.id, op: "put", ts: r.actualizado || new Date().toISOString() }); });
+  }
+  avisar();
+}

@@ -336,3 +336,9 @@ button.tarjeta{width:100%;text-align:left;font:inherit;cursor:pointer}
 .sync[hidden]{display:none}
 .sync{animation:entra .25s var(--ease);transition:opacity .35s,transform .35s}
 .sync.sale{opacity:0;transform:translateY(-6px)}
+.tarjeta.nube{display:flex;flex-direction:column;gap:10px}
+.tarjeta.nube.on{background:var(--green-soft);border-color:transparent}
+.nube-top{display:flex;gap:12px;align-items:center}
+.nube-top svg{width:28px;height:28px;flex:none;color:var(--navy)}
+.nota.rojo{color:var(--red);font-weight:600}
+.tarjeta.nube details .btn{margin:4px 6px 0 0}
