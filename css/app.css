@@ -342,3 +342,5 @@ button.tarjeta{width:100%;text-align:left;font:inherit;cursor:pointer}
 .nube-top svg{width:28px;height:28px;flex:none;color:var(--navy)}
 .nota.rojo{color:var(--red);font-weight:600}
 .tarjeta.nube details .btn{margin:4px 6px 0 0}
+.zona-pegar{min-height:120px;border:2px dashed var(--line);border-radius:14px;padding:16px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:15px;-webkit-user-select:text;user-select:text}
+.zona-pegar:focus{outline:none;border-color:var(--green)}

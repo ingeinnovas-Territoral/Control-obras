@@ -456,7 +456,8 @@ async function vistaDia(id, fecha) {
       h("button", { class: "btn sec", onclick: () => ir(`#/obra/${id}/avance/nuevo/${fecha}`) }, "+ Registrar avance de este día")),
     h("section", {}, h("h2", {}, "Fotos de este día"),
       foDia.length ? galeria(foDia, id) : h("div", { class: "nota" }, "Sin fotos este día."),
-      h("button", { class: "btn sec", onclick: () => tomarFotos(id, { fecha }) }, ico("camara"), "Tomar fotos de este día")),
+      h("div", { class: "fila2" }, h("button", { class: "btn sec", onclick: () => tomarFotos(id, { fecha, volver: `#/obra/${id}/bitacora/${fecha}` }) }, ico("camara"), "Fotos de este día"),
+        h("button", { class: "btn sec", onclick: () => pegarFotos(id, { fecha, volver: `#/obra/${id}/bitacora/${fecha}` }) }, ico("bajar"), "Pegar fotos"))),
     h("section", {}, h("h2", {}, "Almacén: materiales de este día"),
       movDia.length ? movDia.map(v => filaMovimiento(v, matPorId.get(v.materialId), id, itsPorId)) : h("div", { class: "nota" }, "Sin movimientos de almacén este día."),
       h("div", { class: "fila2" },
@@ -556,7 +557,8 @@ async function vistaFotos(id) {
   const porDia = {};
   for (const f of d.fotos.sort((a, b) => (b.creado || "").localeCompare(a.creado || ""))) (porDia[f.fecha] ||= []).push(f);
   pantalla("Registro fotográfico", { atras: `#/obra/${id}/resumen`, subtitulo: d.obra.nombre },
-    h("button", { class: "btn grande verde", onclick: () => tomarFotos(id) }, ico("camara"), "Tomar fotos"),
+    h("div", { class: "fila2" }, h("button", { class: "btn grande verde", onclick: () => tomarFotos(id) }, ico("camara"), "Tomar o elegir fotos"),
+      h("button", { class: "btn grande sec", onclick: () => pegarFotos(id) }, ico("bajar"), "Pegar")),
     Object.keys(porDia).length ? Object.keys(porDia).sort().reverse().map(f => h("section", {}, h("h2", {}, fechaLarga(f)), galeria(porDia[f], id)))
       : h("div", { class: "vacio" }, "Sin fotos todavía."),
     tabs(id, "fotos"));
@@ -582,25 +584,56 @@ async function vistaFoto(id, fotoId) {
     h("button", { class: "btn peligro", onclick: async () => { if (!confirm("¿Borrar esta foto?")) return; await db.borrar("fotos", f.id); ir(`#/obra/${id}/fotos`); } }, "Borrar foto"));
 }
 
-function tomarFotos(obraId, { fecha, itemId, volver } = {}) {
+function tomarFotos(obraId, opciones = {}) {
   const inp = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true });
-  inp.addEventListener("change", async () => {
-    const files = [...inp.files]; if (!files.length) return;
-    toast(`Guardando ${files.length} foto(s)…`);
-    const pos = await ubicacion();
-    let ultima = null;
-    for (const file of files) {
-      const blob = await comprimir(file);
-      ultima = await db.guardar("fotos", { obraId, fecha: fecha || hoy(), itemId: itemId || "", descripcion: "", blob,
-        lat: pos?.lat, lng: pos?.lng, creado: new Date().toISOString() });
-    }
-    inp.remove();
-    toast(`${files.length} foto(s) guardada(s)`);
-    if (files.length === 1 && ultima) ir(`#/obra/${obraId}/foto/${ultima.id}`);
-    else ir(volver || `#/obra/${obraId}/fotos`);
-  });
+  inp.addEventListener("change", async () => { const files = [...inp.files]; inp.remove(); await guardarFotos(obraId, files, opciones); });
   document.body.append(inp); inp.click();
 }
+async function guardarFotos(obraId, files, { fecha, itemId, volver } = {}) {
+  files = files.filter(f => f && /^image\//.test(f.type || "image/"));
+  if (!files.length) return toast("No hay fotos para guardar");
+  toast(`Guardando ${files.length} foto(s)…`);
+  const pos = await ubicacion();
+  let ultima = null;
+  for (const file of files) {
+    const blob = await comprimir(file);
+    ultima = await db.guardar("fotos", { obraId, fecha: fecha || hoy(), itemId: itemId || "", descripcion: "", blob,
+      lat: pos?.lat, lng: pos?.lng, creado: new Date().toISOString() });
+  }
+  toast(`${files.length} foto(s) guardada(s)`);
+  if (files.length === 1 && ultima) ir(`#/obra/${obraId}/foto/${ultima.id}`);
+  else if (location.hash === (volver || `#/obra/${obraId}/fotos`)) rutear(); else ir(volver || `#/obra/${obraId}/fotos`);
+}
+// Pegar fotos copiadas (de WhatsApp, Fotos, el computador…)
+async function pegarFotos(obraId, opciones = {}) {
+  if (navigator.clipboard?.read) {
+    try {
+      const items = await navigator.clipboard.read(), files = [];
+      for (const it of items) { const t = it.types.find(x => x.startsWith("image/")); if (t) { const b = await it.getType(t); files.push(new File([b], "pegada." + t.split("/")[1], { type: t })); } }
+      if (files.length) return guardarFotos(obraId, files, opciones);
+    } catch (e) { console.warn(e); }
+  }
+  // si el navegador no deja leer el portapapeles directamente: hoja para pegar a mano
+  const zona = h("div", { class: "zona-pegar", contenteditable: "true" }, "Mantenga el dedo aquí y toque «Pegar»");
+  const capa = h("div", { class: "hoja-capa", onclick: e => { if (e.target === capa) capa.remove(); } }, h("div", { class: "hoja" },
+    h("div", { class: "t-nom" }, "Pegar fotos"), h("div", { class: "t-sub" }, "Copie una o varias fotos (en Fotos, WhatsApp o el computador) y péguelas en el recuadro."),
+    zona, h("button", { class: "btn sec", onclick: () => capa.remove() }, "Cancelar")));
+  zona.addEventListener("paste", e => {
+    e.preventDefault();
+    const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/"));
+    if (!files.length) { zona.textContent = "Lo que pegó no es una foto. Copie la foto e intente de nuevo."; return; }
+    capa.remove(); guardarFotos(obraId, files, opciones);
+  });
+  zona.addEventListener("focus", () => { if (/Mantenga/.test(zona.textContent)) zona.textContent = ""; });
+  document.body.append(capa); setTimeout(() => zona.focus(), 100);
+}
+// En el computador: Ctrl+V / Cmd+V en las pantallas de fotos o de bitácora pega directo
+addEventListener("paste", e => {
+  if (e.defaultPrevented || e.target.closest?.("input, textarea, [contenteditable]")) return;
+  const m = location.hash.match(/^#\/obra\/([^/]+)\/(fotos|bitacora\/(\d{4}-\d{2}-\d{2})|resumen)/); if (!m) return;
+  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")); if (!files.length) return;
+  e.preventDefault(); guardarFotos(m[1], files, m[3] ? { fecha: m[3], volver: location.hash } : {});
+});
 function ubicacion() {
   return new Promise(ok => {
     if (!navigator.geolocation) return ok(null);
