@@ -500,7 +500,7 @@ async function vistaAvance(id) {
     d.items.length ? h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/avance/nuevo`) }, ico("avance"), "Registrar avance")
       : h("div", { class: "alerta" }, "Primero cargue el presupuesto en Más › Presupuesto."),
     d.items.length ? h("section", {}, h("h2", {}, "Ítems del presupuesto"), chips, caja) : null,
-    h("details", { class: "aparte" }, h("summary", {}, `Registros de avance (${lista.length})`),
+    h("details", { class: "aparte" }, h("summary", {}, `Corregir o borrar avances registrados (${lista.length})`),
       ...(lista.length ? lista.map(a => filaAvance(a, d, id)) : [h("div", { class: "nota" }, "Sin avances registrados.")])),
     tabs(id, "avance"));
 }
@@ -517,9 +517,31 @@ async function vistaFormAvance(id, avId, fechaIni) {
     const q = filtro.value.toLowerCase();
     for (const op of selItem.options) if (op.value) op.hidden = q && !op.textContent.toLowerCase().includes(q);
   } });
+  const otros = h("div", { class: "otros-av" });
+  const antes = it => (d.ejec[it.id] || 0) - (a.id && a.itemId === it.id ? Number(a.cantidad) || 0 : 0);   // ejecutado sin contar este registro
+  const leerCant = () => Number(String(form?.elements?.cantidad?.value || "").replace(",", ".")) || 0;
   function pintarInfo() {
     const it = d.items.find(i => i.id === selItem.value);
-    info.textContent = it ? `Contratado: ${num(it.cantidad)} ${it.und} · ejecutado hasta hoy: ${num((d.ejec[it.id] || 0) - (a.itemId === it.id ? Number(a.cantidad) || 0 : 0))} ${it.und}` : "";
+    info.innerHTML = ""; otros.innerHTML = "";
+    if (!it) return;
+    const ya = antes(it), con = ya + leerCant(), falta = it.cantidad - ya, faltaCon = it.cantidad - con, u = it.und || "";
+    info.className = "resumen-item" + (faltaCon < -1e-9 ? " pasado" : "");
+    info.append(
+      h("div", { class: "ri-kpis" },
+        h("div", {}, h("small", {}, "Contratado"), h("b", {}, `${num(it.cantidad)} ${u}`)),
+        h("div", {}, h("small", {}, "Ejecutado"), h("b", {}, `${num(ya)} ${u}`), h("small", {}, pct(it.cantidad ? ya / it.cantidad : 0))),
+        h("div", {}, h("small", {}, "Falta"), h("b", {}, `${num(Math.max(0, falta))} ${u}`))),
+      leerCant() ? h("div", { class: "ri-con" }, faltaCon < -1e-9 ? `Con este registro se pasa de lo contratado por ${num(-faltaCon)} ${u}.`
+        : `Con este registro: ${num(con)} ${u} (${pct(it.cantidad ? con / it.cantidad : 0)}) · faltaría ${num(faltaCon)} ${u}`) : "");
+    // registros anteriores de esta actividad, para corregirlos o borrarlos
+    const regs = d.avances.filter(x => x.itemId === it.id && x.id !== a.id).sort((x, y) => (y.fecha + y.creado).localeCompare(x.fecha + x.creado));
+    if (regs.length) otros.append(h("details", { class: "opcional" }, h("summary", {}, `Ver o corregir los ${regs.length} registro(s) anteriores`),
+      ...regs.map(x => h("div", { class: "fila-av" }, h("div", { class: "fm-txt" }, h("div", { class: "fm-nom" }, `${fechaCorta(x.fecha)} · ${num(x.cantidad)} ${u}`), x.frente ? h("div", { class: "fm-sub" }, x.frente) : null),
+        h("button", { type: "button", class: "btn mini sec", onclick: () => ir(`#/obra/${id}/avance/${x.id}`) }, "Corregir"),
+        h("button", { type: "button", class: "btn mini peligro", onclick: async () => {
+          if (!confirm(`¿Borrar el registro del ${fechaCorta(x.fecha)} por ${num(x.cantidad)} ${u}?`)) return;
+          await db.borrar("avances", x.id); d.avances = d.avances.filter(y => y.id !== x.id); d.ejec[it.id] = (d.ejec[it.id] || 0) - (Number(x.cantidad) || 0);
+          toast("Registro borrado"); pintarInfo(); } }, "Borrar")))));
   }
   const form = h("form", { class: "form", onsubmit: async ev => {
       ev.preventDefault();
@@ -527,6 +549,8 @@ async function vistaFormAvance(id, avId, fechaIni) {
       a.fecha = fd.get("fecha"); a.itemId = fd.get("itemId"); a.cantidad = Number(String(fd.get("cantidad")).replace(",", ".")) || 0;
       a.frente = fd.get("frente"); a.equipo = fd.get("equipo");
       if (!a.itemId || !a.cantidad) return alert("Elija la actividad y escriba la cantidad.");
+      { const it = d.items.find(i => i.id === a.itemId); const total = antes(it) + a.cantidad;
+        if (it && total > it.cantidad + 1e-9 && !confirm(`Con esta cantidad el ejecutado queda en ${num(total)} ${it.und || ""}, más de lo contratado (${num(it.cantidad)}).\n\n¿Guardar de todas formas?`)) return; }
       await db.guardar("avances", a);
       toast("Avance guardado");
       if (form.dataset.foto) return tomarFotos(id, { fecha: a.fecha, itemId: a.itemId, volver: `#/obra/${id}/avance` });
@@ -534,15 +558,15 @@ async function vistaFormAvance(id, avId, fechaIni) {
     } },
     h("label", { class: "campo" }, h("span", {}, "Fecha"), h("input", { type: "date", name: "fecha", value: a.fecha, required: true })),
     h("label", { class: "campo" }, h("span", {}, "Actividad"), filtro, selItem),
-    info,
-    h("label", { class: "campo" }, h("span", {}, "Cantidad ejecutada este día"), h("input", { name: "cantidad", inputmode: "decimal", value: a.cantidad ?? "", required: true })),
+    info, otros,
+    h("label", { class: "campo" }, h("span", {}, "Cantidad ejecutada este día"), h("input", { name: "cantidad", inputmode: "decimal", value: a.cantidad ?? "", required: true, oninput: () => pintarInfo() })),
     h("label", { class: "campo" }, h("span", {}, "Detalle / frente de trabajo"), h("textarea", { name: "frente", rows: 2 }, a.frente || "")),
     h("label", { class: "campo" }, h("span", {}, "Equipo y herramienta"), h("input", { name: "equipo", value: a.equipo || "" })),
     h("button", { class: "btn grande", type: "submit" }, "Guardar avance"),
     h("button", { class: "btn grande sec", type: "submit", onclick: e => { e.target.form.dataset.foto = "1"; } }, "Guardar y tomar foto"));
-  pantalla(avId === "nuevo" || !avId ? "Registrar avance" : "Editar avance", { atras: `#/obra/${id}/avance` }, form,
+  pantalla(avId === "nuevo" || !avId ? "Registrar avance" : "Corregir avance", { atras: `#/obra/${id}/avance` }, form,
     avId && avId !== "nuevo" ? h("button", { class: "btn peligro", onclick: async () => {
-      if (!confirm("¿Borrar este avance?")) return; await db.borrar("avances", a.id); ir(`#/obra/${id}/avance`); } }, "Borrar avance") : null);
+      if (!confirm(`¿Borrar este avance de ${num(a.cantidad)}? Se descuenta del ejecutado.`)) return; await db.borrar("avances", a.id); toast("Avance borrado"); ir(`#/obra/${id}/avance`); } }, "Borrar este avance") : null);
   pintarInfo();
 }
 

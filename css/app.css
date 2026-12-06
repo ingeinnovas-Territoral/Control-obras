@@ -344,3 +344,17 @@ button.tarjeta{width:100%;text-align:left;font:inherit;cursor:pointer}
 .tarjeta.nube details .btn{margin:4px 6px 0 0}
 .zona-pegar{min-height:120px;border:2px dashed var(--line);border-radius:14px;padding:16px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);font-size:15px;-webkit-user-select:text;user-select:text}
 .zona-pegar:focus{outline:none;border-color:var(--green)}
+.resumen-item{background:var(--navy-soft);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.resumen-item.pasado{background:var(--red-soft)}
+.ri-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.ri-kpis>div{display:flex;flex-direction:column;gap:2px}
+.ri-kpis small{color:var(--muted);font-size:12px}
+.ri-kpis b{font-size:16px;color:var(--navy)}
+.ri-con{font-size:13px;font-weight:600;color:var(--navy);text-align:center}
+.resumen-item.pasado .ri-con{color:var(--red)}
+.fila-av{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.fila-av .fm-txt{flex:1;min-width:0}
+@media (prefers-color-scheme: dark){.ri-kpis b,.ri-con{color:#C9D8F2}}
+.fila-av .btn{flex:none;width:auto;min-height:36px;padding:6px 12px;font-size:13px}
+.fila-av .fm-nom{font-weight:600;white-space:normal}
+.fila-av .fm-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
