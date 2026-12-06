@@ -353,7 +353,7 @@ async function vistaDatosObra(id) {
           if (/cotizaci[oó]n|propuesta econ[oó]mica/i.test(plano)) {
             docPendiente.tipo = "Cotización";
             const asunto = texto.match(/asunto\s*:\s*([^\n]{8,300})/i);
-            if (asunto) datos.objeto = asunto[1].trim().replace(/^(cotizaci[oó]n|propuesta)(\s+(econ[oó]mica|a todo costo))?\s*(para|de|del|por)?\s*/i, "").replace(/^\w/, c => c.toUpperCase());
+            if (asunto) datos.objeto = asunto[1].trim().replace(/^(cotizaci[oó]n|propuesta)(\s+(econ[oó]mica|a\s+todo\s+costos?))*\s*(para\s*el|para\s*la|para|del|de|por)?\s+/i, "").replace(/^\w/, c => c.toUpperCase());
             const sen = texto.match(/se[ñn]ores\s*,?\s*\n+\s*([^\n]{4,160})/i);
             if (sen) datos.entidad = sen[1].trim();
           }
@@ -1261,8 +1261,27 @@ async function guardarPlantilla(id, nombre, blob) {
 async function plantillaDe(id) {
   return (await db.deObra("documentos", id)).filter(x => x.tipo === "excel-control").sort((a, b) => (b.creado || "").localeCompare(a.creado || ""))[0];
 }
+// Plantilla en blanco de la empresa (para obras creadas en la app, sin Excel propio)
+const PLANTILLAS = { "INGEINNOVA TERRITORIAL S.A.S.": "plantillas/control-ingeinnova.xlsm" };
+async function plantillaOEmpresa(id) {
+  const pl = await plantillaDe(id); if (pl) return pl;
+  const o = await db.uno("obras", id); const ruta = PLANTILLAS[o?.empresa];
+  if (!ruta) return null;
+  const r = await fetch(ruta); if (!r.ok) throw new Error("No pude abrir la plantilla de Excel de la empresa. Conéctese a internet una vez e intente de nuevo.");
+  const nombre = `CONTROL DE OBRA - ${(o.nombre || "obra").replace(/[\\/:*?"<>|]/g, "").slice(0, 50)}.xlsm`;
+  const blob = await r.blob();
+  await guardarPlantilla(id, nombre, blob);          // desde ahora la obra tiene su propio Excel
+  return { nombre, blob };
+}
 async function seccionMiExcel(id) {
   const pl = await plantillaDe(id);
+  const emp = (await db.uno("obras", id))?.empresa;
+  if (!pl && PLANTILLAS[emp]) return h("section", { class: "tarjeta" }, h("h2", {}, "Mi Excel de control"),
+    h("p", { class: "nota" }, `La app arma su CONTROL DE OBRA de ${emp.split(" ")[0]} con todo lo de esta obra: presupuesto, bitácora, actividades, gastos, contratos y personal.`),
+    h("div", { class: "acciones" }, h("button", { class: "btn grande", onclick: async () => { await descargarMiExcel(id); rutear(); } }, ico("excel"), "Descargar mi Excel al día")),
+    h("details", {}, h("summary", { class: "nota" }, "Otras opciones"), h("label", { class: "btn sec" }, ico("subir"), "Usar otro archivo de Excel",
+      h("input", { type: "file", hidden: true, accept: ".xlsm,.xlsx", onchange: async e => { const f = e.target.files[0]; if (!f) return;
+        await guardarPlantilla(id, f.name, new Blob([await f.arrayBuffer()], { type: f.type })); await descargarMiExcel(id); rutear(); } }))));
   const elegir = h("label", { class: "btn " + (pl ? "sec" : "") }, ico("subir"), pl ? "Usar otro archivo de Excel" : "Elegir mi Excel de control",
     h("input", { type: "file", hidden: true, accept: ".xlsm,.xlsx", onchange: async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -1288,7 +1307,8 @@ async function seccionMiExcel(id) {
     pl ? h("details", {}, h("summary", { class: "nota" }, "Otras opciones"), elegir) : null);
 }
 async function descargarMiExcel(id) {
-  const pl = await plantillaDe(id); if (!pl) return;
+  let pl; try { pl = await plantillaOEmpresa(id); } catch (e) { return alert(e.message); }
+  if (!pl) return;
   toast("Armando su Excel…");
   try {
     const d = await cargarObra(id); const o = d.obra;
@@ -1784,5 +1804,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "36";
+const VERSION_APP = "37";
 if (navigator.storage?.persist) navigator.storage.persist();
