@@ -1392,15 +1392,28 @@ function revisarYAplicar(id, d, r, nombre) {
 }
 function leerPresupuesto(filas) {
   const norm = v => String(v ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+  // Formato de los números del documento: colombiano (1.234.567,89) o inglés (1,234,567.89).
+  // Se decide por cómo vienen escritos los valores en pesos, que siempre tienen miles.
+  let colombiano = 0, ingles = 0;
+  for (const f of filas.slice(0, 400)) for (const c of f || []) if (typeof c === "string") {
+    const t = c.replace(/\s/g, "");
+    if (/\d\.\d{3}(\.\d{3})*(,\d+)?$/.test(t) || /\d,\d{1,2}$/.test(t)) colombiano++;
+    if (/\d,\d{3}(,\d{3})*(\.\d+)?$/.test(t) && /\$|\d,\d{3},\d{3}/.test(t)) ingles++;
+  }
+  const esCol = colombiano >= ingles;
   const numero = v => {
     if (typeof v === "number") return v;
     let s = String(v ?? "").replace(/\$/g, "").replace(/\s/g, "");
     if (!s) return NaN;
-    if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");          // 12.500 (miles con punto)
-    else if (/,\d{1,2}$/.test(s) && s.includes(".")) s = s.replace(/\./g, "").replace(",", ".");
-    else if (/,\d{1,2}$/.test(s)) s = s.replace(",", ".");
-    else s = s.replace(/,/g, "");
-    return Number(s);
+    if (esCol) {                                   // punto = miles, coma = decimales (13,365 m² = trece coma tres)
+      if (/^-?\d+,\d+$/.test(s)) return Number(s.replace(",", "."));
+      if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, "").replace(",", "."));
+      if (/^-?\d+\.\d+$/.test(s)) return Number(s);  // 45.50 escrito con punto decimal
+      return Number(s.replace(/,/g, "."));
+    }
+    if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return Number(s.replace(/,/g, ""));
+    if (/^-?\d+,\d{1,2}$/.test(s)) return Number(s.replace(",", "."));
+    return Number(s.replace(/,/g, ""));
   };
   let hr = -1, cI = 0, cD = 1, cU = 2, cC = 3, cV = 4;
   for (let r = 0; r < Math.min(filas.length, 60); r++) {
