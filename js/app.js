@@ -255,6 +255,11 @@ async function vistaDatosObra(id) {
         itemsPendientes.items.forEach((it, k) => { it.orden = k; });
         await db.reemplazarDeObra("items", o.id, itemsPendientes.items);
         if (itemsPendientes.total) { o.totalPresupuesto = itemsPendientes.total; await db.guardar("obras", o); }
+      } else if (itemsPendientes) {
+        // la obra ya tiene presupuesto: se ofrece reemplazarlo con el del documento (el avance se conserva)
+        const r = itemsPendientes; itemsPendientes = null;
+        if (await aplicarPresupuesto(o.id, await cargarObra(o.id), r) === false) ir(`#/obra/${o.id}/resumen`);
+        return;
       }
       toast("Obra guardada");
       ir(`#/obra/${o.id}/${id ? "mas" : "resumen"}`);
@@ -1295,7 +1300,7 @@ async function vistaMas(id) {
             const aviso = doc.id === base?.id ? "\n\nEs el Excel base: sin él no podrá usar \"Descargar mi Excel al día\" hasta que elija otro." : "";
             if (!confirm(`¿Eliminar "${doc.nombre}" de la app?${aviso}`)) return;
             await db.borrar("documentos", doc.id); toast("Documento eliminado"); vistaMas(id); } }, ico("papelera"))))),
-      h("a", { class: "btn sec", href: `#/obra/${id}/datos` }, "📄 Cargar contrato u orden de servicio")),
+      h("a", { class: "btn sec", href: `#/obra/${id}/datos` }, "📄 Cargar contrato, orden o cotización")),
     await seccionMiExcel(id),
     h("button", { class: "btn sec", onclick: () => exportarExcel(id) }, ico("bajar"), "Exportar tablas sueltas (Excel simple)"),
     h("p", { class: "nota" }, "El Excel trae las hojas BITÁCORA y ACTIVIDADES con las mismas columnas de su CONTROL DE OBRA: copie las filas y péguelas allá para sacar actas y memorias."),
@@ -1362,7 +1367,7 @@ async function vistaPresupuesto(id) {
 }
 
 async function aplicarPresupuesto(id, d, r) {
-  if (d.items.length && !confirm(`Se encontraron ${r.items.length} ítems. ¿Reemplazar el presupuesto actual? El avance ya registrado se conserva en los ítems que tengan el mismo código y descripción.`)) return;
+  if (d.items.length && !confirm(`Se encontraron ${r.items.length} ítems. ¿Reemplazar el presupuesto actual? El avance ya registrado se conserva en los ítems que tengan el mismo código y descripción.`)) return false;
   const viejos = new Map(d.items.map(i => [(i.codigo + "|" + i.descripcion).toLowerCase(), i.id]));
   r.items.forEach((it, k) => { it.orden = k; const v = viejos.get((it.codigo + "|" + it.descripcion).toLowerCase()); if (v) it.id = v; });
   await db.reemplazarDeObra("items", id, r.items);
@@ -1710,5 +1715,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "34";
+const VERSION_APP = "35";
 if (navigator.storage?.persist) navigator.storage.persist();
