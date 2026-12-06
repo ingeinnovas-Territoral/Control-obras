@@ -151,6 +151,7 @@ async function vistaInicio() {
   }
   pantalla("Control de Obras", { subtitulo: "Sus obras" },
     tarjetaNube(),
+    tarjetaWidget(),
     tarjetas.length ? tarjetas : h("div", { class: "vacio" }, "Todavía no hay obras. Cree la primera."),
     h("div", { class: "mosaico" },
     h("button", { class: "tile", onclick: () => ir("#/nueva") }, ico("sumar"), "Nueva obra"),
@@ -210,6 +211,74 @@ function alRecibirNube(n) {
   if (FORMULARIO.test(location.hash) || document.querySelector(".hoja-capa")) return toast(`Llegaron ${n} cambio(s) de otro equipo`);
   rutear();
 }
+
+// ------------------------------------------------------------------ widget del iPhone: resumen de obras
+// Manda un resumen de cada obra (avance, bitácora del día, saldos por pagar y materiales por agotarse)
+// al mismo Google Drive que usa la app Mis finanzas, para que el widget "Mis pendientes" lo muestre aparte.
+const WKEY = "widget.enlace";
+const wEnlace = () => localStorage.getItem(WKEY) || "";
+let wTimer = null, wUltimo = localStorage.getItem("widget.ultimo") || "", wError = "";
+async function resumenObras() {
+  const obras = await db.todos("obras"), h0 = hoy(), dow = new Date(h0 + "T12:00").getDay(), out = [];
+  for (const o of obras) {
+    const d = await cargarObra(o.id), k = await datosContratos(o.id), a = await datosAlmacen(o.id);
+    const terminada = d.avance >= 0.999;
+    const empezo = !o.inicio || o.inicio <= h0;
+    const ult = d.bitacora.map(b => b.fecha).sort().pop() || "";
+    out.push({
+      id: "obra:" + o.id, kind: "obra", obraId: o.id, nombre: o.nombre || "(sin nombre)", empresa: o.empresa || "", municipio: o.municipio || "",
+      avance: Math.round(d.avance * 1000) / 1000, tiempo: Math.round(d.tiempo * 1000) / 1000, dia: o.plazo ? Math.min(d.dias, o.plazo) : d.dias, plazo: Number(o.plazo) || 0,
+      terminada, atrasada: !terminada && !!o.plazo && d.avance < d.tiempo - 0.1,
+      ultBitacora: ult, faltaBitacora: !terminada && empezo && dow !== 0 && ult !== h0,
+      porPagar: Math.round(k.porPagar),
+      saldos: k.filas.filter(f => f.saldo > 0).sort((x, y) => y.saldo - x.saldo).slice(0, 5).map(f => ({ quien: f.c.contratista || "Contratista", que: f.c.objeto || "", saldo: Math.round(f.saldo) })),
+      materiales: a.filas.filter(f => f.estado[1] === "mal" || f.estado[1] === "ojo").slice(0, 6).map(f => ({ nombre: f.m.nombre, queda: f.queda, und: f.m.und || "", estado: f.estado[0] })),
+      hoy: h0,
+    });
+  }
+  return out;
+}
+async function enviarWidget(forzar) {
+  const u = wEnlace(); if (!u || !navigator.onLine) return;
+  try {
+    const lista = await resumenObras();
+    const firma = JSON.stringify(lista);
+    if (!forzar && firma === localStorage.getItem("widget.firma")) return;
+    const ahora = Date.now(), ids = new Set(lista.map(x => x.id));
+    const antes = JSON.parse(localStorage.getItem("widget.ids") || "[]");
+    const items = lista.map(x => ({ ...x, _t: ahora })).concat(antes.filter(i => !ids.has(i)).map(id => ({ id, _del: 1, _t: ahora })));
+    const r = await fetch(u, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ items }) });
+    const j = await r.json(); if (!j || j.error || !j.items) throw new Error(j && j.error === "clave" ? "La clave del enlace no es correcta." : "El enlace no respondió bien.");
+    localStorage.setItem("widget.firma", firma); localStorage.setItem("widget.ids", JSON.stringify([...ids]));
+    wUltimo = new Date().toISOString(); localStorage.setItem("widget.ultimo", wUltimo); wError = "";
+  } catch (e) { wError = e.message || "No se pudo enviar"; console.warn("widget", e); }
+}
+function programarWidget(ms = 4000) { if (!wEnlace()) return; clearTimeout(wTimer); wTimer = setTimeout(() => enviarWidget(), ms); }
+function tarjetaWidget() {
+  const caja = h("details", { class: "aparte" });
+  const pintar = () => {
+    caja.innerHTML = "";
+    const inp = h("input", { type: "url", placeholder: "https://script.google.com/macros/s/…/exec?k=…", value: wEnlace(), autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+    caja.append(
+      h("summary", {}, "Widget del iPhone" + (wEnlace() ? " · activo" : "")),
+      h("p", { class: "nota" }, "Pegue el mismo enlace de sincronización de la app Mis finanzas. Así el widget “Mis pendientes” le muestra, en su propia sección, el avance de cada obra, la bitácora que falte, los saldos por pagar y los materiales por agotarse."),
+      inp,
+      wEnlace() ? h("p", { class: "nota" + (wError ? " rojo" : "") }, wError || (wUltimo ? "Último envío: " + new Date(wUltimo).toLocaleString("es-CO", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "Aún no se ha enviado")) : null,
+      h("button", { class: "btn sec", onclick: async () => {
+        const v = inp.value.trim();
+        if (v && !/^https:\/\/script\.google(usercontent)?\.com\/\S+[?&]k=\S+/.test(v)) return alert("El enlace debe empezar por https://script.google.com/ y llevar ?k= con su clave.");
+        if (v) localStorage.setItem(WKEY, v); else { localStorage.removeItem(WKEY); localStorage.removeItem("widget.firma"); }
+        if (v) { toast("Enviando resumen al widget…"); await enviarWidget(true); toast(wError ? "No se pudo: " + wError : "Listo: sus obras ya van al widget"); }
+        else toast("Widget desactivado");
+        pintar(); caja.open = true;
+      } }, wEnlace() ? "Guardar y enviar ahora" : "Activar"));
+  };
+  pintar(); return caja;
+}
+db.alCambiar(() => programarWidget());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") programarWidget(1500); });
+addEventListener("online", () => programarWidget(1500));
+setTimeout(() => programarWidget(1500), 3000);
 
 async function borrarObra(id, nombre) {
   const r = prompt(`Va a borrar la obra "${nombre || "sin nombre"}" con toda su bitácora, avances y fotos. No se puede deshacer.\n\nSi está seguro, escriba BORRAR`);
@@ -1715,5 +1784,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "35";
+const VERSION_APP = "36";
 if (navigator.storage?.persist) navigator.storage.persist();
