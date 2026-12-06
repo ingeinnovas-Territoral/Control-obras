@@ -165,7 +165,8 @@ async function vistaInicio() {
       h("summary", {}, "Copia de seguridad"),
       h("p", { class: "nota" }, "Mientras se activa la nube, los datos viven en este celular. Saque una copia cada semana y guárdela en su correo o en Archivos."),
       h("button", { class: "btn sec", onclick: copiaSeguridad }, "Descargar copia de seguridad"),
-      h("label", { class: "btn sec" }, "Restaurar una copia", h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: restaurarCopia }))));
+      h("label", { class: "btn sec" }, "Restaurar una copia", h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: restaurarCopia }))),
+    h("div", { class: "version-app" }, "Control de Obras · versión " + VERSION_APP));
 }
 
 // ------------------------------------------------------------------ nube: iPhone, iPad y computador con la misma información
@@ -1708,4 +1709,6 @@ rutear();
 iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
+// versión visible en el inicio, para saber si el celular ya tomó la actualización
+const VERSION_APP = "34";
 if (navigator.storage?.persist) navigator.storage.persist();

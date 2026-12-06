@@ -358,3 +358,4 @@ button.tarjeta{width:100%;text-align:left;font:inherit;cursor:pointer}
 .fila-av .btn{flex:none;width:auto;min-height:36px;padding:6px 12px;font-size:13px}
 .fila-av .fm-nom{font-weight:600;white-space:normal}
 .fila-av .fm-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.version-app{text-align:center;font-size:12px;color:var(--muted);padding:8px 0 24px}
