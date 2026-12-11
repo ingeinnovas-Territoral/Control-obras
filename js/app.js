@@ -416,7 +416,8 @@ async function vistaResumen(id) {
   const ultFotos = d.fotos.sort((a, b) => (b.creado || "").localeCompare(a.creado || "")).slice(0, 6);
   const top = d.items.filter(i => d.ejec[i.id]).slice(0, 8);
   const sub = h("span", {}, ico("pin"), [o.empresa, o.municipio].filter(Boolean).join(" · "));
-  pantalla(o.nombre, { atras: "#/", subtitulo: sub, alta: true },
+  pantalla(o.nombre, { atras: "#/", subtitulo: sub, alta: true,
+      acciones: h("button", { class: "atras renombrar-hd", "aria-label": "Renombrar obra", title: "Renombrar obra", onclick: () => renombrarObra(id) }, ico("lapiz")) },
     h("div", { class: "anillo" }, anillo(d.avance),
       h("div", { class: "anillo-txt" }, d.cd ? [h("span", {}, "Ejecutado"), h("b", {}, pesos(d.cdEj * d.factor)), h("span", {}, "de " + pesos(d.cd * d.factor))]
         : [h("span", {}, "Avance de obra"), h("b", {}, o.valor ? pesos(o.valor) : "—"), h("span", {}, "Cargue el presupuesto en Más")])),
@@ -1404,11 +1405,35 @@ async function descargarMiExcel(id) {
   } catch (err) { console.error(err); alert("No pude armar el Excel: " + err.message); }
 }
 
+// Renombrar la obra: hoja sencilla con el nombre actual listo para editar
+async function renombrarObra(id) {
+  const o = await db.uno("obras", id); if (!o) return;
+  const inp = h("textarea", { class: "renombrar-inp", rows: 3, maxlength: 300 }, o.nombre || "");
+  const cerrar = () => capa.remove();
+  const guardar = async () => {
+    const nuevo = inp.value.replace(/\s+/g, " ").trim();
+    if (!nuevo) return inp.focus();
+    if (nuevo !== o.nombre) { o.nombre = nuevo; await db.guardar("obras", o); toast("Obra renombrada"); }
+    cerrar(); rutear();
+  };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); guardar(); } });
+  const capa = h("div", { class: "hoja-capa", onclick: e => { if (e.target === capa) cerrar(); } }, h("div", { class: "hoja" },
+    h("div", { class: "renombrar-top" }, h("span", { class: "renombrar-ico" }, ico("lapiz")), h("div", {}, h("div", { class: "t-nom" }, "Renombrar obra"),
+      h("div", { class: "t-sub" }, "Así aparece en la lista de obras, en los informes y en su Excel."))),
+    inp,
+    h("button", { class: "btn grande", onclick: guardar }, "Guardar nombre"),
+    h("button", { class: "btn sec", onclick: cerrar }, "Cancelar")));
+  document.body.append(capa);
+  setTimeout(() => { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 120);
+}
 async function vistaMas(id) {
   const d = await cargarObra(id);
   const docs = await db.deObra("documentos", id);
   const base = await plantillaDe(id);
   pantalla("Más", { atras: `#/obra/${id}/resumen`, subtitulo: d.obra.nombre },
+    h("button", { class: "tarjeta obra-nombre", onclick: () => renombrarObra(id) },
+      h("div", { class: "on-txt" }, h("small", {}, "Nombre de la obra"), h("div", { class: "on-nom" }, d.obra.nombre || "(sin nombre)")),
+      h("span", { class: "on-btn" }, ico("lapiz"), "Renombrar")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/tablero` }, h("div", { class: "t-nom" }, "Tablero · ¿cómo va la plata?"), h("div", { class: "t-sub" }, "Avance, gasto, utilidad e inversionistas")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/sst` }, h("div", { class: "t-nom" }, "SST de la obra"), h("div", { class: "t-sub" }, "Personal habilitado, charlas, ATS, permisos y listas de chequeo")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/almacen` }, h("div", { class: "t-nom" }, "Almacén de obra"), h("div", { class: "t-sub" }, "Qué hay, cuánto queda, qué entró y qué se gastó")),
@@ -1840,5 +1865,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "39";
+const VERSION_APP = "40";
 if (navigator.storage?.persist) navigator.storage.persist();
