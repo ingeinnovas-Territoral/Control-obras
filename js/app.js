@@ -754,6 +754,10 @@ async function comprimir(file, max = 1600, calidad = 0.72) {
 // ------------------------------------------------------------------ OBRA: tablero (¿cómo va la plata?)
 const TIPOS_GASTO = ["Materiales", "Mano de obra", "Equipos", "Transporte", "Administración", "Otros"];
 const INVERSIONISTAS = ["Héctor Suárez", "Andrés Correa", "Otro"];
+const sinT = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+// a quién se le carga cada gasto (mismas agrupaciones del tablero)
+const quienGasto = g => { const i = sinT(g.inversionista); return i.startsWith("hector") ? "Héctor Suárez" : i.startsWith("andres") ? "Andrés Correa" : i ? "Otros" : "Sin asignar"; };
+const tipoGasto = g => TIPOS_GASTO.find(x => sinT(x) === sinT(g.tipo)) || "Otros";
 async function vistaTablero(id) {
   const d = await cargarObra(id); const o = d.obra;
   const gastos = await db.deObra("gastos", id);
@@ -777,8 +781,9 @@ async function vistaTablero(id) {
   else if (gastado > ejecutado) { estado = "La obra está perdiendo plata: se ha gastado más de lo ejecutado"; clase = "mal"; }
   else if (avance < d.tiempo - 0.1) { estado = "La obra va atrasada: el avance va por debajo del tiempo"; clase = "ojo"; }
   else { estado = "La obra va bien: avance al día y gasto por debajo de lo ejecutado"; clase = "bien"; }
-  const barras = (obj, total) => h("div", { class: "barras" }, Object.entries(obj).filter(([, v]) => v > 0 || total === 0).map(([k, v]) =>
-    h("div", { class: "barra-f" }, h("div", { class: "bf-top" }, h("span", {}, k), h("b", {}, pesos(v)), h("span", { class: "bf-pct" }, total ? pct(v / total) : "")),
+  const barras = (obj, total, filtro) => h("div", { class: "barras" }, Object.entries(obj).filter(([, v]) => v > 0 || total === 0).map(([k, v]) =>
+    h(filtro ? "a" : "div", { class: "barra-f" + (filtro ? " toca" : ""), href: filtro ? `#/obra/${id}/gastos/por/${filtro}/${encodeURIComponent(k)}` : null },
+      h("div", { class: "bf-top" }, h("span", {}, k), h("b", {}, pesos(v)), h("span", { class: "bf-pct" }, total ? pct(v / total) : ""), filtro ? h("span", { class: "bf-ver" }, "›") : null),
       h("div", { class: "prog" }, h("div", { style: `width:${total ? Math.min(100, v / total * 100) : 0}%` })))));
   pantalla("¿Cómo va la plata?", { atras: `#/obra/${id}/resumen`, subtitulo: o.nombre },
     h("div", { class: "estado " + clase }, ico(clase === "bien" ? "nube" : "alerta"), estado),
@@ -794,8 +799,8 @@ async function vistaTablero(id) {
       h("a", { class: "cifra", href: `#/obra/${id}/contratos` }, h("span", {}, `(−) Por pagar (saldos de ${kc.contratos.length} contrato(s)) ›`), h("b", {}, pesos(kc.porPagar))),
       h("div", { class: "cifra" }, h("span", {}, "Margen sobre lo ejecutado"), h("b", {}, ejecutado ? pct(utilReal / ejecutado) : "—"))),
     h("section", { class: "tarjeta" }, h("h2", {}, "Tiempo vs avance"), curva(d, gastos, valorContrato)),
-    h("section", { class: "tarjeta" }, h("h2", {}, "¿En qué se gastó?"), gastado ? barras(porTipo, gastado) : h("div", { class: "nota" }, "Sin gastos registrados.")),
-    h("section", { class: "tarjeta" }, h("h2", {}, "¿Quién ha financiado la obra?"), gastado ? barras(porInv, gastado) : h("div", { class: "nota" }, "Sin gastos registrados.")),
+    h("section", { class: "tarjeta" }, h("h2", {}, "¿En qué se gastó?"), gastado ? barras(porTipo, gastado, "tipo") : h("div", { class: "nota" }, "Sin gastos registrados.")),
+    h("section", { class: "tarjeta" }, h("h2", {}, "¿Quién ha financiado la obra?"), gastado ? [h("p", { class: "nota" }, "Toque un nombre para ver sus gastos."), barras(porInv, gastado, "quien")] : h("div", { class: "nota" }, "Sin gastos registrados.")),
     h("section", { class: "tarjeta" }, h("h2", {}, "Cifras de la obra"),
       ...[["Valor del contrato (del presupuesto)", pesos(valorContrato)], ["Ejecutado (con AIU)", pesos(ejecutado)], ["Gastado", pesos(gastado)],
           ["Días transcurridos", o.plazo ? Math.min(d.dias, o.plazo) : d.dias], ["% tiempo", pct(d.tiempo)], ["Días con registro en bitácora", d.bitacora.length]]
@@ -837,6 +842,34 @@ function filaGasto(g, id) {
     h("div", { class: "t-nom" }, g.detalle || "(sin detalle)"),
     h("div", { class: "t-sub" }, [fechaCorta(g.fecha), g.proveedor, g.inversionista === "Otro" ? (g.otro || "Otro") : g.inversionista, g.contratoId && nombresContrato.get(g.contratoId) ? "abono a " + nombresContrato.get(g.contratoId) : "", g.soporte ? "con soporte" : ""].filter(Boolean).join(" · ")));
 }
+// Gastos de una persona o de un tipo, organizados: total, cuánto por tipo (o por persona) y la lista
+async function vistaGastosPor(id, campo, valor) {
+  const d = await cargarObra(id);
+  const todos = (await db.deObra("gastos", id)).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.creado || "").localeCompare(a.creado || ""));
+  const k = await datosContratos(id);
+  nombresContrato = new Map(k.contratos.map(c => [c.id, `N.º ${c.numero} ${c.contratista}`]));
+  const fn = campo === "quien" ? quienGasto : tipoGasto;
+  const opciones = campo === "quien" ? ["Héctor Suárez", "Andrés Correa", "Otros", "Sin asignar"] : [...TIPOS_GASTO];
+  const suma = l => l.reduce((t, g) => t + (Number(g.valor) || 0), 0);
+  const totalObra = suma(todos);
+  const lista = todos.filter(g => fn(g) === valor);
+  const total = suma(lista);
+  // agrupado por lo otro: si es por persona, se agrupa por tipo; si es por tipo, por persona
+  const grupoDe = campo === "quien" ? tipoGasto : quienGasto;
+  const grupos = new Map();
+  for (const g of lista) { const kk = grupoDe(g); if (!grupos.has(kk)) grupos.set(kk, []); grupos.get(kk).push(g); }
+  const orden = [...grupos.entries()].sort((a, b) => suma(b[1]) - suma(a[1]));
+  const chips = h("div", { class: "chips" }, opciones.filter(op => todos.some(g => fn(g) === op) || op === valor).map(op =>
+    h("a", { class: "chip" + (op === valor ? " activa" : ""), href: `#/obra/${id}/gastos/por/${campo}/${encodeURIComponent(op)}` }, op.split(" ")[0] + " · " + pesos(suma(todos.filter(g => fn(g) === op))))));
+  pantalla(campo === "quien" ? `Gastos de ${valor}` : `Gastos en ${valor.toLowerCase()}`, { atras: `#/obra/${id}/tablero`, subtitulo: d.obra.nombre },
+    chips,
+    h("div", { class: "kpis" }, kpi(campo === "quien" ? "Puso" : "Gastado", pesos(total), `${lista.length} gasto(s)`), kpi("Del total de la obra", totalObra ? pct(total / totalObra) : "—", pesos(totalObra))),
+    lista.length ? orden.map(([nombre, gs]) => h("details", { class: "grupo-gasto", open: orden.length <= 3 },
+      h("summary", {}, h("span", {}, nombre), h("b", {}, pesos(suma(gs))), h("small", {}, `${gs.length}`)),
+      ...gs.map(g => filaGasto(g, id)))) : h("div", { class: "vacio" }, "No hay gastos aquí."),
+    h("a", { class: "btn sec", href: `#/obra/${id}/gastos` }, "Ver todos los gastos"),
+    tabs(id, "gastos"));
+}
 async function vistaGastos(id) {
   const d = await cargarObra(id);
   const gastos = (await db.deObra("gastos", id)).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "") || (b.creado || "").localeCompare(a.creado || ""));
@@ -854,6 +887,8 @@ async function vistaGastos(id) {
         h("div", { class: "t-sub" }, k.contratos.length ? `${k.contratos.length} contrato(s) · por pagar ${pesos(k.porPagar)}` : "Maestros, subcontratos, créditos…")),
       ico("doc")),
     h("a", { class: "btn sec", href: `#/obra/${id}/tablero` }, ico("avance"), "Ver tablero · ¿cómo va la plata?"),
+    gastos.length ? h("div", { class: "chips" }, h("span", { class: "chip activa" }, "Todos"), ...["Héctor Suárez", "Andrés Correa", "Otros", "Sin asignar"].filter(q => gastos.some(g => quienGasto(g) === q)).map(q =>
+      h("a", { class: "chip", href: `#/obra/${id}/gastos/por/quien/${encodeURIComponent(q)}` }, q.split(" ")[0]))) : null,
     gastos.length ? gastos.map(g => filaGasto(g, id)) : h("div", { class: "vacio" }, "Sin gastos registrados."),
     tabs(id, "gastos"));
 }
@@ -1785,6 +1820,7 @@ async function rutear() {
       if (v === "tablero") return await vistaTablero(id);
       if (v === "almacen") return p[3] === "m" ? await vistaMaterial(id, p[4]) : p[3] === "mov" ? await vistaMovimiento(id, p[4], p[5], p[6]) : await vistaAlmacen(id);
       if (v === "contratos") return p[3] ? await vistaFormContrato(id, p[3]) : await vistaContratos(id);
+      if (v === "gastos" && p[3] === "por") return await vistaGastosPor(id, p[4], decodeURIComponent(p[5] || ""));
       if (v === "gastos") return p[3] ? await vistaFormGasto(id, p[3], p[4]) : await vistaGastos(id);
       if (v === "presupuesto") return await vistaPresupuesto(id);
       if (v === "personal") return await vistaPersonal(id);
@@ -1804,5 +1840,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "38";
+const VERSION_APP = "39";
 if (navigator.storage?.persist) navigator.storage.persist();
