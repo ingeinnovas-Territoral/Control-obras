@@ -391,3 +391,12 @@ a.chip{text-decoration:none;display:inline-block}
 .renombrar-inp:focus{outline:none;border-color:var(--navy)}
 .renombrar-hd{margin-left:auto}
 @media (prefers-color-scheme: dark){.on-nom{color:#C9D8F2}}
+.kpi.gasto-total{display:block;color:inherit;text-decoration:none;background:linear-gradient(135deg,var(--navy),#2d4a7c);color:#fff;border:0}
+.kpi.gasto-total .k-lab{color:rgba(255,255,255,.8)}
+.kpi.gasto-total .k-val{color:#fff;font-size:30px}
+.gt-partes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.2)}
+.gt-partes>*{display:flex;flex-direction:column;gap:1px;color:#fff;text-decoration:none}
+.gt-partes small{font-size:11.5px;color:rgba(255,255,255,.75)}
+.gt-partes b{font-size:15px}
+.cifra.total{border-top:2px solid var(--line);font-weight:700}
+.cifra.total span{color:var(--fg)}

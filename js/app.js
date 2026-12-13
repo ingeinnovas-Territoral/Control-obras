@@ -792,12 +792,19 @@ async function vistaTablero(id) {
       kpi("Avance de obra", pct(avance), "de " + pesos(valorContrato)),
       kpi("Tiempo", pct(d.tiempo), o.plazo ? `${Math.min(d.dias, o.plazo)} de ${o.plazo} días` : "Sin plazo"),
       kpi("Ejecutado", pesos(ejecutado), "con AIU"),
-      kpi("Gastado", pesos(gastado), `${gastos.length} gasto(s)`)),
+      kpi("Gastado", pesos(gastado), `${gastos.length} gasto(s) pagados`)),
+    h("a", { class: "kpi gasto-total", href: `#/obra/${id}/gastos` },
+      h("div", { class: "k-lab" }, "Gasto total de la obra (pagado + compromisos)"), h("div", { class: "k-val" }, pesos(gastado + kc.porPagar)),
+      h("div", { class: "gt-partes" },
+        h("div", {}, h("small", {}, "Pagado"), h("b", {}, pesos(gastado))),
+        h("div", {}, h("small", {}, "Por pagar"), h("b", {}, pesos(kc.porPagar))),
+        h("div", {}, h("small", {}, "Del valor ejecutado"), h("b", {}, ejecutado ? pct((gastado + kc.porPagar) / ejecutado) : "—")))),
     h("div", { class: "kpi utilidad " + (utilReal < 0 ? "neg" : "pos") },
       h("div", { class: "k-lab" }, "Utilidad real a la fecha"), h("div", { class: "k-val" }, pesos(utilReal)),
       h("div", { class: "cifra" }, h("span", {}, "Ejecutado (con AIU)"), h("b", {}, pesos(ejecutado))),
       h("div", { class: "cifra" }, h("span", {}, "(−) Gastado (ya pagado)"), h("b", {}, pesos(gastado))),
       h("a", { class: "cifra", href: `#/obra/${id}/contratos` }, h("span", {}, `(−) Por pagar (saldos de ${kc.contratos.length} contrato(s)) ›`), h("b", {}, pesos(kc.porPagar))),
+      h("div", { class: "cifra total" }, h("span", {}, "= Gasto total (pagado + por pagar)"), h("b", {}, pesos(gastado + kc.porPagar))),
       h("div", { class: "cifra" }, h("span", {}, "Margen sobre lo ejecutado"), h("b", {}, ejecutado ? pct(utilReal / ejecutado) : "—"))),
     h("section", { class: "tarjeta" }, h("h2", {}, "Tiempo vs avance"), curva(d, gastos, valorContrato)),
     h("section", { class: "tarjeta" }, h("h2", {}, "¿En qué se gastó?"), gastado ? barras(porTipo, gastado, "tipo") : h("div", { class: "nota" }, "Sin gastos registrados.")),
@@ -879,7 +886,12 @@ async function vistaGastos(id) {
   nombresContrato = new Map(k.contratos.map(c => [c.id, `N.º ${c.numero} ${c.contratista}`]));
   const mes = hoy().slice(0, 7), delMes = gastos.filter(g => (g.fecha || "").startsWith(mes)).reduce((t, g) => t + (Number(g.valor) || 0), 0);
   pantalla("Gastos de la obra", { atras: `#/obra/${id}/resumen`, subtitulo: d.obra.nombre },
-    h("div", { class: "kpis" }, kpi("Total gastado", pesos(total), `${gastos.length} gasto(s)`), kpi("Este mes", pesos(delMes), "")),
+    h("div", { class: "kpi gasto-total" },
+      h("div", { class: "k-lab" }, "Gasto total de la obra (pagado + compromisos)"), h("div", { class: "k-val" }, pesos(total + k.porPagar)),
+      h("div", { class: "gt-partes" },
+        h("div", {}, h("small", {}, "Pagado"), h("b", {}, pesos(total)), h("small", {}, `${gastos.length} gasto(s)`)),
+        h("a", { href: `#/obra/${id}/contratos` }, h("small", {}, "Por pagar ›"), h("b", {}, pesos(k.porPagar)), h("small", {}, `${k.contratos.length} contrato(s)`)),
+        h("div", {}, h("small", {}, "Pagado este mes"), h("b", {}, pesos(delMes))))),
     h("button", { class: "btn grande verde", onclick: () => ir(`#/obra/${id}/gastos/nuevo`) }, ico("sumar"), "Registrar gasto"),
     h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Nueva obligación con el maestro"),
     h("button", { class: "btn sec", onclick: () => exportarInformeGastos(id) }, ico("doc"), "Exportar informe de gastos (PDF)"),
@@ -1865,5 +1877,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "40";
+const VERSION_APP = "41";
 if (navigator.storage?.persist) navigator.storage.persist();
