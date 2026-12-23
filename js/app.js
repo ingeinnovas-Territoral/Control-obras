@@ -14,7 +14,7 @@ const EMPRESAS = {
   "Otra": { nit: "" },
 };
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "2027.1";
+const VERSION_APP = "2027.2";
 const CLIMA = ["Día soleado", "Parcialmente nublado", "Nublado", "Lluvia ligera", "Lluvia fuerte"];
 const PRECIP = ["Sin precipitaciones", "Lluvia ligera", "Lluvia moderada", "Lluvia fuerte"];
 const EPP = ["Cumple", "Cumple parcialmente", "No cumple"];
@@ -457,7 +457,7 @@ async function vistaResumen(id) {
       h("button", { class: "tile verde", onclick: () => tomarFotos(id) }, ico("camara"), "Foto rápida"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/avance/nuevo`) }, ico("avance"), "Registrar avance"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/gastos/nuevo`) }, ico("plata"), "Registrar gasto"),
-      h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Obligación con el maestro"),
+      h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Créditos, contratos y obligaciones"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/almacen`) }, ico("obra"), "Almacén"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/tablero`) }, ico("avance"), "Tablero · ¿cómo va la plata?"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/corte`) }, ico("acta"), "Corte de obra · acta de cobro"),
@@ -850,7 +850,7 @@ async function vistaTablero(id) {
       h("div", { class: "k-lab" }, "Utilidad real a la fecha"), h("div", { class: "k-val" }, pesos(utilReal)),
       h("div", { class: "cifra" }, h("span", {}, "Ejecutado (con AIU)"), h("b", {}, pesos(ejecutado))),
       h("div", { class: "cifra" }, h("span", {}, "(−) Gastado (ya pagado)"), h("b", {}, pesos(gastado))),
-      h("a", { class: "cifra", href: `#/obra/${id}/contratos` }, h("span", {}, `(−) Por pagar (saldos de ${kc.contratos.length} contrato(s)) ›`), h("b", {}, pesos(kc.porPagar))),
+      h("a", { class: "cifra", href: `#/obra/${id}/contratos` }, h("span", {}, `(−) Por pagar (saldos de ${kc.contratos.length} ${kc.contratos.length === 1 ? "obligación" : "obligaciones"}) ›`), h("b", {}, pesos(kc.porPagar))),
       h("a", { class: "cifra", href: `#/obra/${id}/datos` }, h("span", {}, `(−) Descuentos de la entidad (${pctTxt(pDesc)} de lo ejecutado) ›`), h("b", {}, pesos(descEj))),
       h("div", { class: "cifra total" }, h("span", {}, "Gasto total (pagado + por pagar)"), h("b", {}, pesos(gastado + kc.porPagar))),
       h("div", { class: "cifra" }, h("span", {}, "Margen sobre lo ejecutado"), h("b", {}, ejecutado ? pct(utilReal / ejecutado) : "—"))),
@@ -939,14 +939,14 @@ async function vistaGastos(id) {
       h("div", { class: "k-lab" }, "Gasto total de la obra (pagado + compromisos)"), h("div", { class: "k-val" }, pesos(total + k.porPagar)),
       h("div", { class: "gt-partes" },
         h("div", {}, h("small", {}, "Pagado"), h("b", {}, pesos(total)), h("small", {}, `${gastos.length} gasto(s)`)),
-        h("a", { href: `#/obra/${id}/contratos` }, h("small", {}, "Por pagar ›"), h("b", {}, pesos(k.porPagar)), h("small", {}, `${k.contratos.length} contrato(s)`)),
+        h("a", { href: `#/obra/${id}/contratos` }, h("small", {}, "Por pagar ›"), h("b", {}, pesos(k.porPagar)), h("small", {}, `${k.contratos.length} ${k.contratos.length === 1 ? "obligación" : "obligaciones"}`)),
         h("div", {}, h("small", {}, "Pagado este mes"), h("b", {}, pesos(delMes))))),
     h("button", { class: "btn grande verde", onclick: () => ir(`#/obra/${id}/gastos/nuevo`) }, ico("sumar"), "Registrar gasto"),
-    h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Nueva obligación con el maestro"),
+    h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/contratos/nuevo`) }, ico("doc"), "Nuevo crédito u obligación"),
     h("button", { class: "btn sec", onclick: () => exportarInformeGastos(id) }, ico("doc"), "Exportar informe de gastos (PDF)"),
     h("a", { class: "tarjeta fila", href: `#/obra/${id}/contratos` },
-      h("div", {}, h("div", { class: "t-nom" }, "Contratos y compromisos"),
-        h("div", { class: "t-sub" }, k.contratos.length ? `${k.contratos.length} contrato(s) · por pagar ${pesos(k.porPagar)}` : "Maestros, subcontratos, créditos…")),
+      h("div", {}, h("div", { class: "t-nom" }, "Créditos, contratos y obligaciones"),
+        h("div", { class: "t-sub" }, k.contratos.length ? `${k.contratos.length} ${k.contratos.length === 1 ? "obligación" : "obligaciones"} · por pagar ${pesos(k.porPagar)}` : "Maestros, ferreterías, transportes, alquileres…")),
       ico("doc")),
     h("a", { class: "btn sec", href: `#/obra/${id}/tablero` }, ico("avance"), "Ver tablero · ¿cómo va la plata?"),
     gastos.length ? h("div", { class: "chips" }, h("span", { class: "chip activa" }, "Todos"), ...["Héctor Suárez", "Andrés Correa", "Otros", "Sin asignar"].filter(q => gastos.some(g => quienGasto(g) === q)).map(q =>
@@ -1052,7 +1052,7 @@ async function exportarInformeGastos(id) {
 }
 
 // ------------------------------------------------------------------ OBRA: contratos y compromisos
-const TIPOS_CONTRATO = ["Mano de obra", "Subcontrato", "Crédito ferretería", "Alquiler de equipo", "Otro"];
+const TIPOS_CONTRATO = ["Mano de obra", "Subcontrato", "Crédito ferretería", "Proveedor de materiales", "Transporte", "Alquiler de equipo", "Otro"];
 function estadoContrato(c, abonado) {
   const saldo = (Number(c.valor) || 0) - abonado;
   if (!Number(c.valor)) return ["Falta valor pactado", "ojo"];
@@ -1080,10 +1080,10 @@ function tarjetaContrato(f, id) {
 }
 async function vistaContratos(id) {
   const d = await cargarObra(id); const k = await datosContratos(id);
-  pantalla("Contratos y compromisos", { atras: `#/obra/${id}/gastos`, subtitulo: d.obra.nombre },
-    h("p", { class: "nota" }, "Maestros, subcontratos, créditos de ferretería, alquileres… Los abonos se registran como gastos y se descuentan solos."),
-    h("div", { class: "kpis" }, kpi("Pactado", pesos(k.pactado), `${k.contratos.length} contrato(s)`), kpi("Por pagar", pesos(k.porPagar), "saldos pendientes")),
-    h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/contratos/nuevo`) }, ico("sumar"), "Nuevo contrato o compromiso"),
+  pantalla("Créditos, contratos y obligaciones", { atras: `#/obra/${id}/gastos`, subtitulo: d.obra.nombre },
+    h("p", { class: "nota" }, "Lo que se le debe a maestros, ferreterías, transportes, alquileres o cualquier proveedor. Los abonos se registran como gastos y se descuentan solos."),
+    h("div", { class: "kpis" }, kpi("Pactado", pesos(k.pactado), `${k.contratos.length} ${k.contratos.length === 1 ? "obligación" : "obligaciones"}`), kpi("Por pagar", pesos(k.porPagar), "saldos pendientes")),
+    h("button", { class: "btn grande", onclick: () => ir(`#/obra/${id}/contratos/nuevo`) }, ico("sumar"), "Nuevo crédito u obligación"),
     k.filas.length ? k.filas.map(f => tarjetaContrato(f, id)) : h("div", { class: "vacio" }, "Sin contratos registrados."),
     tabs(id, "gastos"));
 }
@@ -1116,7 +1116,7 @@ async function nuevoNumeroContrato(id) {
 async function vistaFormContrato(id, cId) {
   const d = await cargarObra(id);
   const esNuevo = cId === "nuevo" || cId === "maestro";
-  const c = !esNuevo ? await db.uno("contratos", cId) : { obraId: id, tipo: "Mano de obra", objeto: cId === "maestro" ? "Mano de obra" : "", creado: new Date().toISOString() };
+  const c = !esNuevo ? await db.uno("contratos", cId) : { obraId: id, tipo: "Mano de obra", objeto: "", creado: new Date().toISOString() };
   if (!c) return ir(`#/obra/${id}/contratos`);
   const k = await datosContratos(id); const f = k.filas.find(x => x.c.id === c.id);
   const abonos = k.gastos.filter(g => g.contratoId && g.contratoId === c.id).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
@@ -1131,7 +1131,7 @@ async function vistaFormContrato(id, cId) {
       if (esNuevo) { history.replaceState(null, "", `#/obra/${id}/contratos`); return rutear(); }
       ir(`#/obra/${id}/contratos`);
     } }, camposContrato(c, d.personal), h("button", { class: "btn grande", type: "submit" }, "Guardar"));
-  pantalla(cId === "maestro" ? "Obligación con el maestro" : cId === "nuevo" ? "Nuevo contrato" : `Contrato N.º ${c.numero}`, { atras: `#/obra/${id}/contratos`, subtitulo: d.obra.nombre },
+  pantalla(esNuevo ? "Nuevo crédito u obligación" : `Obligación N.º ${c.numero}`, { atras: `#/obra/${id}/contratos`, subtitulo: d.obra.nombre },
     f ? h("div", { class: "kpis" }, kpi("Abonado", pesos(f.abonado), `${abonos.length} abono(s)`), kpi("Saldo", pesos(Math.max(0, f.saldo)), f.estado[0])) : null,
     form,
     esNuevo ? h("p", { class: "nota" }, "El valor pactado queda como \"por pagar\" en el tablero, en el informe de gastos y en su Excel (hoja GASTOS, tabla de contratos). Cada abono que registre como gasto se descuenta solo del saldo.") : null,
