@@ -411,3 +411,152 @@ a.chip{text-decoration:none;display:inline-block}
 .giro-mini b{font-size:16px;color:var(--navy)}
 .giro-mini b.verde-txt{color:var(--green)}
 @media (prefers-color-scheme: dark){.giro-mini b{color:#C9D8F2}}
+
+/* =====================================================================
+   TEMA «GRAFITO Y ORO» — estilo iPhone, sobrio y empresarial
+   (va al final para mandar sobre los estilos anteriores)
+   ===================================================================== */
+:root{
+  --bg:#F4F2ED; --card:#FFFFFF; --line:#E7E2D8; --fg:#1C1C1E; --muted:#7D776E;
+  --navy:#1C1C1E; --navy-2:#3A3A3C; --navy-ink:#FFFFFF; --navy-soft:#EFEADF; --head-sub:#8A7A55;
+  --gold:#A8843F; --gold-2:#C9A961; --gold-soft:#F3ECDD; --gold-ink:#5C4A22;
+  --green:#2F7D5B; --green-tile:#1C1C1E; --green-ink:#FFFFFF; --green-soft:#E6F1EA;
+  --red:#B3261E; --red-soft:#F9E6E4; --amber-soft:#F6EBD3; --amber-ink:#6B4E12;
+  --radius:18px; --ease:cubic-bezier(.32,.72,0,1);
+  --sombra:0 1px 2px rgba(28,28,30,.04),0 8px 24px rgba(28,28,30,.06);
+  --vidrio:rgba(244,242,237,.82);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0C0C0D; --card:#1C1C1E; --line:#2C2C2E; --fg:#F5F3EE; --muted:#9C968C;
+         --navy:#F5F3EE; --navy-2:#D9D4CA; --navy-ink:#1C1C1E; --navy-soft:#2A2721; --head-sub:#C9A961;
+         --gold:#C9A961; --gold-2:#DCC189; --gold-soft:#2E281C; --gold-ink:#E9D6A8;
+         --green:#5DBB8C; --green-tile:#2C2C2E; --green-ink:#F5F3EE; --green-soft:#16271F;
+         --red:#FF8A80; --red-soft:#3A1D1B; --amber-soft:#3A2D12; --amber-ink:#F1D28B;
+         --sombra:none; --vidrio:rgba(12,12,13,.78); color-scheme:dark; }
+  .k-val,.t-nom,.anillo-txt b{color:var(--fg) !important}
+}
+html,body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;letter-spacing:-.01em}
+main{gap:14px;padding:16px 16px calc(112px + env(safe-area-inset-bottom))}
+main{animation:entraIOS .38s var(--ease)}
+@keyframes entraIOS{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+
+/* encabezado: vidrio claro con título grande, como las apps del iPhone */
+.barra{background:var(--vidrio);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);color:var(--fg);border-bottom:.5px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 16px 12px}
+.barra h1{font-size:22px;font-weight:700;letter-spacing:-.03em;color:var(--fg)}
+.barra .sub{color:var(--head-sub);font-weight:500}
+.barra.alta{background:var(--bg);border-bottom:0;padding-bottom:58px;-webkit-backdrop-filter:none;backdrop-filter:none}
+.barra.alta h1{font-size:28px;line-height:1.12}
+.atras{background:transparent;color:var(--gold);width:36px;height:36px;border-radius:50%}
+.atras .ic{width:26px;height:26px}
+.atras:active{background:var(--gold-soft)}
+.marca{background:var(--fg);border-radius:12px}
+.marca .ic{color:var(--gold-2)}
+@media (prefers-color-scheme: dark){.marca{background:#2C2C2E}}
+h2{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.06em;margin:14px 4px 2px}
+section.tarjeta h2,.sec-sst>h2{text-transform:none;letter-spacing:-.01em;font-size:17px;color:var(--fg)}
+
+/* tarjeta principal del avance: grafito con anillo dorado */
+.anillo{background:#1C1C1E;color:#F5F3EE;border-radius:24px;box-shadow:0 12px 32px rgba(28,28,30,.22);margin-top:-54px;padding:18px}
+.anillo .pista{stroke:#3A3A3C}
+.anillo .valor{stroke:var(--gold-2)}
+.anillo .pct{fill:#F5F3EE}
+.anillo-txt{color:#B9B2A6}
+.anillo-txt b{color:#F5F3EE !important;font-size:20px;letter-spacing:-.02em}
+@media (prefers-color-scheme: dark){.anillo{background:#1C1C1E;border:.5px solid #2C2C2E;box-shadow:none}}
+
+/* tarjetas y listas */
+.tarjeta,.kpi,.item,details.aparte,.sec-sst,.lista-mat,.grupo-gasto,fieldset.personal{border:0;box-shadow:var(--sombra);border-radius:var(--radius)}
+@media (prefers-color-scheme: dark){.tarjeta,.kpi,.item,details.aparte,.sec-sst,.lista-mat,.grupo-gasto,fieldset.personal{border:.5px solid var(--line)}}
+.tarjeta{transition:transform .2s var(--ease),box-shadow .2s}
+.tarjeta:active,.item:active{transform:scale(.985)}
+.t-nom{color:var(--fg);letter-spacing:-.015em}
+.t-emp{color:var(--gold-ink);background:var(--gold-soft);font-weight:600;letter-spacing:.02em}
+@media (prefers-color-scheme: dark){.t-emp{color:var(--gold-ink)}}
+.k-lab{font-size:12.5px;letter-spacing:.01em}
+.k-val{color:var(--fg);letter-spacing:-.03em;font-weight:700}
+.prog{height:6px;background:var(--navy-soft)}
+.prog>div{background:linear-gradient(90deg,var(--gold),var(--gold-2))}
+.item.pasado .prog>div{background:var(--red)}
+.lista-mat{background:var(--card);overflow:hidden}
+.fila-mat{border-bottom:.5px solid var(--line)}
+
+/* botones: primario grafito, acento dorado */
+.btn{border-radius:14px;font-weight:600;letter-spacing:-.01em;transition:transform .18s var(--ease),filter .18s}
+.btn,.btn.verde{background:var(--fg);color:var(--bg)}
+.btn.verde{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#fff}
+.btn.sec{background:var(--card);color:var(--fg);border:0;box-shadow:var(--sombra)}
+@media (prefers-color-scheme: dark){.btn.sec{color:var(--fg);border:.5px solid var(--line)}}
+.btn.peligro{border-color:transparent;background:var(--red-soft);color:var(--red)}
+.btn.mini{border-radius:10px}
+
+/* mosaico de accesos */
+.tile{border-radius:22px;background:#1C1C1E;color:#F5F3EE;box-shadow:0 8px 22px rgba(28,28,30,.18)}
+.tile .ic{color:var(--gold-2)}
+.tile.verde{background:linear-gradient(160deg,var(--gold-2),var(--gold));color:#fff;box-shadow:0 8px 22px rgba(168,132,63,.28)}
+.tile.verde .ic{color:#fff}
+.tile.claro{background:var(--card);color:var(--fg);border:0;box-shadow:var(--sombra)}
+.tile.claro .ic{color:var(--gold)}
+@media (prefers-color-scheme: dark){.tile{background:#2C2C2E;box-shadow:none}.tile.claro{color:var(--fg);border:.5px solid var(--line)}}
+
+/* formularios estilo iOS */
+input,select,textarea{border:0;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);border-radius:12px}
+input:focus,select:focus,textarea:focus{box-shadow:inset 0 0 0 1.5px var(--gold),0 0 0 4px var(--gold-soft)}
+.campo>span{color:var(--muted);font-weight:600;font-size:12.5px;letter-spacing:.01em}
+.chk input,.checklist input[type=checkbox]{accent-color:var(--gold)}
+
+/* chips y estados */
+.chip{border:0;box-shadow:inset 0 0 0 1px var(--line);background:var(--card)}
+.chip.activa{background:var(--fg);color:var(--bg);box-shadow:none}
+.est.info{background:var(--gold-soft);color:var(--gold-ink)}
+.estado.info{background:var(--gold-soft);color:var(--gold-ink)}
+.estado.bien,.est.bien{color:var(--green)}
+.estado{border-radius:18px}
+.utilidad.pos .k-val{color:var(--green) !important}
+a.cifra span{color:var(--gold)}
+.alerta{border-radius:16px}
+
+/* barra de pestañas tipo iOS: vidrio, ícono y texto dorado al estar activa */
+.tabs{background:var(--vidrio);-webkit-backdrop-filter:saturate(180%) blur(22px);backdrop-filter:saturate(180%) blur(22px);border:.5px solid var(--line);border-radius:26px;box-shadow:0 10px 30px rgba(28,28,30,.12)}
+.tabs a{color:#8E8E93;font-weight:500}
+.tabs a.activa{background:transparent;color:var(--gold);font-weight:600}
+.tabs a.activa .ic{transform:scale(1.08)}
+.tabs a .ic{transition:transform .25s var(--ease)}
+@media (prefers-color-scheme: dark){.tabs a.activa{color:var(--gold)}}
+
+/* hojas que suben desde abajo */
+.hoja-capa{background:rgba(0,0,0,.38);animation:aparece .25s ease}
+.hoja{border-radius:26px 26px 0 0;animation:sube .42s var(--ease);box-shadow:0 -10px 40px rgba(0,0,0,.18)}
+.hoja::before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:-8px auto 4px}
+@keyframes aparece{from{opacity:0}to{opacity:1}}
+@keyframes sube{from{transform:translateY(100%)}to{transform:none}}
+.toast{background:rgba(28,28,30,.92);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:16px}
+
+/* detalles del tema en piezas nuevas */
+.kpi.gasto-total{background:linear-gradient(145deg,#1C1C1E,#2C2C2E)}
+.kpi.gasto-total .k-val{color:#F5F3EE !important}
+.gt-partes b{color:var(--gold-2)}
+.tarjeta.obra-nombre{background:var(--card)}
+.on-nom{color:var(--fg)}
+.on-btn{background:var(--fg);color:var(--bg)}
+.renombrar-ico{background:var(--gold-soft);color:var(--gold)}
+.renombrar-inp:focus{border-color:var(--gold)}
+.giro .cifra.total b,.giro-mini b.verde-txt{color:var(--gold)}
+.giro-mini b{color:var(--fg)}
+.tarjeta.nube.on{background:var(--card)}
+.tarjeta.nube.on .nube-top svg{color:var(--gold)}
+.resumen-item{background:var(--gold-soft)}
+.ri-kpis b,.ri-con{color:var(--fg)}
+.paso-n{background:var(--gold-soft);color:var(--gold-ink)}
+.lc-op.sel.b{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.version-app{letter-spacing:.02em}
+@media (prefers-reduced-motion: reduce){main,.hoja,.hoja-capa{animation:none}}
+.barra:not(.alta) .sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-color-scheme: dark){
+  .btn{background:#3A3A3C;color:#F5F3EE}
+  .btn.sec{background:var(--card);color:var(--fg)}
+  .btn.verde,.tile.verde{color:#1C1C1E}
+  .tile.verde .ic{color:#1C1C1E}
+  .on-btn{background:#3A3A3C;color:#F5F3EE}
+  .chip.activa{background:#F5F3EE;color:#1C1C1E}
+  .lc-op.sel.b{background:#F5F3EE;color:#1C1C1E}
+}
