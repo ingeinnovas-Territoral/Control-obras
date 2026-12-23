@@ -1908,5 +1908,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "43";
+const VERSION_APP = "44";
 if (navigator.storage?.persist) navigator.storage.persist();
