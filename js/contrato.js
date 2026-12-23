@@ -1,6 +1,8 @@
+import { cargarLibs } from "./libs.js";
 // Lee un contrato u orden de servicio (PDF o Word) en el celular, sin internet, y saca los datos principales.
 
 export async function extraerTexto(file) {
+  await cargarLibs();
   const nombre = (file.name || "").toLowerCase();
   const buf = await file.arrayBuffer();
   if (nombre.endsWith(".pdf") || file.type === "application/pdf") return await textoPDF(buf);
@@ -135,6 +137,7 @@ function capital(s) { return s.toLowerCase().replace(/(^|\s)\S/g, x => x.toUpper
 // ------------------------------------------------------------------ tablas de presupuesto en Word o PDF (cotizaciones, órdenes)
 // Devuelve filas de celdas como si fuera una hoja de Excel, para leerlas con el mismo lector del presupuesto.
 export async function filasDocumento(file) {
+  await cargarLibs();
   const nombre = (file.name || "").toLowerCase();
   const buf = await file.arrayBuffer();
   if (nombre.endsWith(".docx")) return filasDOCX(buf);

@@ -1,3 +1,4 @@
+import { cargarLibs } from "./libs.js";
 // Llena el Excel CONTROL DE OBRA del usuario con lo registrado en la app.
 // Solo toca celdas de captura (las que el usuario llena a mano). Fórmulas, formatos, listas,
 // actas, memorias, tablero y macros quedan como estaban.
@@ -26,6 +27,7 @@ export const ETIQUETAS_INICIO = { nombre: "OBJETO", contrato: "CONTRATO NO", ent
   inicio: "FECHA DE INICIO", plazo: "PLAZO", empresa: "CONTRATISTA", residente: "FIRMA 1 – NOMBRE", supervisor: "FIRMA 3 – NOMBRE" };
 
 export async function llenarExcel(buf, datos) {
+  await cargarLibs();
   const XLSX = window.XLSX, JSZip = window.JSZip;
   const libro = XLSX.read(buf, { type: "array", cellFormula: false });
   const zip = await JSZip.loadAsync(buf);

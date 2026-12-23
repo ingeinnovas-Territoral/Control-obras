@@ -1,5 +1,7 @@
 // Control de Obras — app de campo (funciona sin internet).
 import * as db from "./db.js";
+import { cargarLibs } from "./libs.js";
+import * as n27 from "./v2027.js";
 import { extraerTexto, extraerDatos, filasDocumento } from "./contrato.js";
 import { llenarExcel, leerBase } from "./miexcel.js";
 import { informeGastosPDF } from "./informe.js";
@@ -11,6 +13,8 @@ const EMPRESAS = {
   "INGEINNOVA TERRITORIAL S.A.S.": { nit: "902.114.773-7", lema: "Soluciones integrales para todos los territorios", logo: "icons/logo-ingeinnova.png" },
   "Otra": { nit: "" },
 };
+// versión visible en el inicio, para saber si el celular ya tomó la actualización
+const VERSION_APP = "2027.1";
 const CLIMA = ["Día soleado", "Parcialmente nublado", "Nublado", "Lluvia ligera", "Lluvia fuerte"];
 const PRECIP = ["Sin precipitaciones", "Lluvia ligera", "Lluvia moderada", "Lluvia fuerte"];
 const EPP = ["Cumple", "Cumple parcialmente", "No cumple"];
@@ -65,6 +69,11 @@ const ICONOS = {
   plata: "M17 8V5a1 1 0 0 0-1-1H6a2 2 0 0 0 0 4h12a1 1 0 0 1 1 1v3m0 4v3a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6M20 12v4h-4a2 2 0 0 1 0-4h4",
   excel: "M14 3v4a1 1 0 0 0 1 1h4M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2zM9 12l4 5M13 12l-4 5",
   lapiz: "M4 20h4L18.5 9.5a2.83 2.83 0 0 0-4-4L4 16v4M13.5 6.5l4 4",
+  mic: "M9 5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 10a7 7 0 0 0 14 0M8 21h8M12 17v4",
+  sol: "M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M3 12h1M12 3v1M20 12h1M12 20v1M5.6 5.6l.7 .7M18.4 5.6l-.7 .7M17.7 17.7l.7 .7M6.3 17.7l-.7 .7",
+  acta: "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2M9 14l2 2 4-4",
+  enviar: "M10 14L21 3M21 3l-6.5 18a.55 .55 0 0 1-1 0L10 14l-7-3.5a.55 .55 0 0 1 0-1L21 3",
+  buscar: "M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0-14 0M21 21l-6-6",
 };
 function ico(n) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "ic"); s.setAttribute("aria-hidden", "true");
@@ -136,8 +145,8 @@ function tabs(obraId, activa) {
 async function vistaInicio() {
   const obras = (await db.todos("obras")).sort((a, b) => (b.creado || "").localeCompare(a.creado || ""));
   const tarjetas = [];
-  for (const o of obras) {
-    const d = await cargarObra(o.id);
+  const cargadas = await Promise.all(obras.map(async o => ({ o, d: await cargarObra(o.id) })));
+  for (const { o, d } of cargadas) {
     const ult = d.bitacora.map(b => b.fecha).sort().pop();
     tarjetas.push(h("a", { class: "tarjeta obra", href: `#/obra/${o.id}/resumen` },
       h("button", { class: "quitar", "aria-label": "Borrar obra", onclick: async e => {
@@ -149,10 +158,14 @@ async function vistaInicio() {
       h("div", { class: "prog" }, h("div", { style: `width:${Math.min(100, d.avance * 100)}%` })),
       h("div", { class: "t-pie" }, h("span", {}, "Avance " + pct(d.avance)), h("span", {}, ult ? "Última bitácora " + fechaCorta(ult) : "Sin bitácora"))));
   }
-  pantalla("Control de Obras", { subtitulo: "Sus obras" },
+  const hr = new Date().getHours(), saludo = hr < 12 ? "Buenos días" : hr < 19 ? "Buenas tardes" : "Buenas noches";
+  const lista = h("div", { class: "lista-obras" }, ...(tarjetas.length ? tarjetas : [h("div", { class: "vacio" }, "Todavía no hay obras. Cree la primera.")]));
+  pantalla("Control de Obras", { subtitulo: `${saludo}, Arquitecto · ${fechaLarga(hoy())}` },
     tarjetaNube(),
     tarjetaWidget(),
-    tarjetas.length ? tarjetas : h("div", { class: "vacio" }, "Todavía no hay obras. Cree la primera."),
+    n27.alertasHoy(cargadas),
+    tarjetas.length > 2 ? n27.buscador(lista) : null,
+    lista,
     h("div", { class: "mosaico" },
     h("button", { class: "tile", onclick: () => ir("#/nueva") }, ico("sumar"), "Nueva obra"),
     h("label", { class: "tile verde" }, ico("subir"), "Importar desde mi Excel",
@@ -167,7 +180,7 @@ async function vistaInicio() {
       h("p", { class: "nota" }, "Mientras se activa la nube, los datos viven en este celular. Saque una copia cada semana y guárdela en su correo o en Archivos."),
       h("button", { class: "btn sec", onclick: copiaSeguridad }, "Descargar copia de seguridad"),
       h("label", { class: "btn sec" }, "Restaurar una copia", h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: restaurarCopia }))),
-    h("div", { class: "version-app" }, "Control de Obras · versión " + VERSION_APP));
+    h("div", { class: "version-app" }, h("a", { href: "#/diagnostico" }, "Control de Obras · versión " + VERSION_APP), " · ", h("a", { href: "#/", onclick: e => { e.preventDefault(); n27.mostrarNovedades(true); } }, "Novedades")));
 }
 
 // ------------------------------------------------------------------ nube: iPhone, iPad y computador con la misma información
@@ -447,6 +460,8 @@ async function vistaResumen(id) {
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/contratos/maestro`) }, ico("doc"), "Obligación con el maestro"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/almacen`) }, ico("obra"), "Almacén"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/tablero`) }, ico("avance"), "Tablero · ¿cómo va la plata?"),
+      h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/corte`) }, ico("acta"), "Corte de obra · acta de cobro"),
+      h("button", { class: "tile claro", onclick: () => n27.compartirSemana(id).catch(e => { n27.anotarError(e, "semana"); toast("No se pudo armar el resumen"); }) }, ico("enviar"), "Resumen de la semana"),
       h("button", { class: "tile claro", onclick: () => ir(`#/obra/${id}/sst`) }, ico("alerta"), "SST · permisos y charlas")),
     d.items.length ? h("a", { class: "tarjeta fila", href: `#/obra/${id}/avance`, onclick: () => { filtroItems = "sin"; } },
       h("div", {}, h("div", { class: "t-nom" }, `${d.items.filter(i => !(d.ejec[i.id] > 0)).length} de ${d.items.length} ítems sin iniciar`), h("div", { class: "t-sub" }, "Ver los ítems que no llevan ejecución")),
@@ -501,7 +516,8 @@ async function vistaDia(id, fecha) {
   // si el valor guardado no está en la lista (o está vacío, como viene a veces del Excel) se conserva tal cual
   const sel = (name, ops) => { const v = b[name] ?? ""; const lista = ops.includes(v) ? ops : [v, ...ops];
     return h("select", { name }, lista.map(x => h("option", { value: x, selected: v === x }, x === "" ? "— Sin dato —" : x))); };
-  const area = (lab, name, ph) => h("label", { class: "campo" }, h("span", {}, lab), h("textarea", { name, rows: 3, placeholder: ph || "" }, b[name] || ""));
+  const area = (lab, name, ph) => { const t = h("textarea", { name, rows: 3, placeholder: ph || "" }, b[name] || "");
+    return h("label", { class: "campo" }, h("span", { class: "campo-tit" }, lab, n27.botonDictar(t) || ""), t); };
   const avDia = d.avances.filter(a => a.fecha === fecha);
   const foDia = d.fotos.filter(f => f.fecha === fecha);
   const gaDia = (await db.deObra("gastos", id)).filter(g => g.fecha === fecha);
@@ -518,6 +534,7 @@ async function vistaDia(id, fecha) {
       await db.guardar("bitacora", b);
       toast("Día guardado"); ir(`#/obra/${id}/bitacora`);
     } },
+    n27.botonClima ? h("div", { class: "fila-clima" }) : null,
     h("div", { class: "fila2" },
       h("label", { class: "campo" }, h("span", {}, "Condición del día"), sel("clima", CLIMA)),
       h("label", { class: "campo" }, h("span", {}, "Precipitación"), sel("precipitacion", PRECIP))),
@@ -536,6 +553,7 @@ async function vistaDia(id, fecha) {
     area("Manejo ambiental", "ambiental"),
     area("Novedades, visitas, órdenes y materiales recibidos", "novedades"),
     h("button", { class: "btn grande", type: "submit" }, "Guardar el día"));
+  { const fc = form.querySelector(".fila-clima"), bc = n27.botonClima(form, fecha, d.obra.municipio); if (bc) fc.append(bc); else fc.remove(); }
   pantalla(fechaLarga(fecha), { atras: `#/obra/${id}/bitacora`, subtitulo: "Bitácora · " + d.obra.nombre },
     form,
     h("section", {}, h("h2", {}, "Avance de este día"),
@@ -1012,6 +1030,7 @@ async function vistaFormGasto(id, gId, fechaIni) {
 
 // Informe PDF de gastos y compromisos (igual al botón EXPORTAR GASTOS A PDF del Excel)
 async function exportarInformeGastos(id) {
+  await cargarLibs();
   try {
     const d = await cargarObra(id); const o = d.obra;
     const k = await datosContratos(id);
@@ -1314,6 +1333,7 @@ async function vistaMovimiento(id, movId, tipoIni, fechaIni) {
       if (!confirm("¿Borrar este movimiento?")) return; await db.borrar("movimientos", v.id); history.back(); } }, "Borrar movimiento") : null);
 }
 async function exportarAlmacen(id) {
+  await cargarLibs();
   const d = await cargarObra(id); const k = await datosAlmacen(id);
   const mats = new Map(k.materiales.map(m => [m.id, m])), its = new Map(d.items.map(i => [i.id, i]));
   const fecha = s => { if (!s) return ""; const [y, m, dd] = s.split("-").map(Number); return { t: "n", v: (Date.UTC(y, m - 1, dd) - Date.UTC(1899, 11, 30)) / 864e5, z: "dd/mm/yyyy" }; };
@@ -1386,6 +1406,7 @@ async function seccionMiExcel(id) {
     pl ? h("details", {}, h("summary", { class: "nota" }, "Otras opciones"), elegir) : null);
 }
 async function descargarMiExcel(id) {
+  await cargarLibs();
   let pl; try { pl = await plantillaOEmpresa(id); } catch (e) { return alert(e.message); }
   if (!pl) return;
   toast("Armando su Excel…");
@@ -1478,6 +1499,7 @@ async function vistaMas(id) {
       h("div", { class: "on-txt" }, h("small", {}, "Nombre de la obra"), h("div", { class: "on-nom" }, d.obra.nombre || "(sin nombre)")),
       h("span", { class: "on-btn" }, ico("lapiz"), "Renombrar")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/tablero` }, h("div", { class: "t-nom" }, "Tablero · ¿cómo va la plata?"), h("div", { class: "t-sub" }, "Avance, gasto, utilidad e inversionistas")),
+    h("a", { class: "tarjeta menu", href: `#/obra/${id}/corte` }, h("div", { class: "t-nom" }, "Corte de obra · acta parcial de cobro"), h("div", { class: "t-sub" }, (d.obra.cortes || []).length ? `${d.obra.cortes.length} acta(s) guardada(s)` : "Lo ejecutado entre dos fechas, descuentos y neto a girar")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/sst` }, h("div", { class: "t-nom" }, "SST de la obra"), h("div", { class: "t-sub" }, "Personal habilitado, charlas, ATS, permisos y listas de chequeo")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/almacen` }, h("div", { class: "t-nom" }, "Almacén de obra"), h("div", { class: "t-sub" }, "Qué hay, cuánto queda, qué entró y qué se gastó")),
     h("a", { class: "tarjeta menu", href: `#/obra/${id}/presupuesto` }, h("div", { class: "t-nom" }, "Presupuesto"), h("div", { class: "t-sub" }, d.items.length ? `${d.items.length} ítems · costo directo ${pesos(d.cd)}` : "Sin cargar")),
@@ -1534,6 +1556,7 @@ async function vistaPresupuesto(id) {
             toast("Leyendo el documento…");
             const r = leerPresupuesto(await filasDocumento(f)); if (r.items.length) mejor = r;
           } else {
+            await cargarLibs();
             const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
             for (const n of wb.SheetNames) {
               const filas = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: "" });
@@ -1647,6 +1670,7 @@ function leerPresupuesto(filas) {
 // ------------------------------------------------------------------ importar una obra desde el Excel CONTROL DE OBRA
 // Lee un Excel CONTROL DE OBRA y devuelve sus datos (sin guardar nada).
 async function leerControl(file) {
+  await cargarLibs();
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: "array" });
   const hoja = nombre => {
@@ -1815,6 +1839,7 @@ async function actualizarDesdeExcel(id, file) {
 
 // ------------------------------------------------------------------ exportar a Excel
 async function exportarExcel(id) {
+  await cargarLibs();
   const d = await cargarObra(id); const o = d.obra;
   const wb = XLSX.utils.book_new();
   // fecha como número de serie de Excel (evita corrimientos por zona horaria)
@@ -1876,6 +1901,7 @@ async function rutear() {
   try {
     if (!p[0]) return await vistaInicio();
     if (p[0] === "nueva") return await vistaDatosObra(null);
+    if (p[0] === "diagnostico") return await n27.vistaDiagnostico();
     if (p[0] === "obra") {
       const id = p[1], v = p[2] || "resumen";
       if (!(await db.uno("obras", id))) return ir("#/");
@@ -1886,6 +1912,7 @@ async function rutear() {
       if (v === "foto") return await vistaFoto(id, p[3]);
       if (v === "mas") return await vistaMas(id);
       if (v === "tablero") return await vistaTablero(id);
+      if (v === "corte") return await n27.vistaCorte(id);
       if (v === "almacen") return p[3] === "m" ? await vistaMaterial(id, p[4]) : p[3] === "mov" ? await vistaMovimiento(id, p[4], p[5], p[6]) : await vistaAlmacen(id);
       if (v === "contratos") return p[3] ? await vistaFormContrato(id, p[3]) : await vistaContratos(id);
       if (v === "gastos" && p[3] === "por") return await vistaGastosPor(id, p[4], decodeURIComponent(p[5] || ""));
@@ -1897,16 +1924,18 @@ async function rutear() {
     }
     ir("#/");
   } catch (e) {
-    console.error(e);
-    $("#app").innerHTML = ""; $("#app").append(h("div", { class: "alerta" }, "Ocurrió un error: " + e.message));
+    console.error(e); n27.anotarError(e);
+    $("#app").innerHTML = ""; $("#app").append(h("div", { class: "alerta" }, "Ocurrió un error: " + e.message),
+      h("div", { class: "fila2" }, h("button", { class: "btn sec", onclick: () => rutear() }, "Reintentar"), h("a", { class: "btn sec", href: "#/" }, "Ir al inicio")));
   }
 }
+n27.iniciar({ h, db, pantalla, tabs, ico, toast, ir, hoy, fechaCorta, fechaLarga, cargarObra, pesos, num, pct, kpi, descuentoPct, pctTxt, entregarArchivo, cargarLibs, get VERSION_APP() { return VERSION_APP; } });
 iniciarSST({ h, db, pantalla, tabs, ico, toast, ir, hoy, fechaCorta, cargarObra, comprimir, entregarArchivo, EMPRESAS });
 addEventListener("hashchange", rutear);
-rutear();
+rutear().then(() => setTimeout(() => n27.mostrarNovedades(), 600));
+// las librerías de Excel se traen cuando el celular está desocupado
+(window.requestIdleCallback || (f => setTimeout(f, 2500)))(() => cargarLibs().catch(() => {}), { timeout: 4000 });
 iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
-// versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "44";
 if (navigator.storage?.persist) navigator.storage.persist();
