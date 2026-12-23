@@ -400,3 +400,14 @@ a.chip{text-decoration:none;display:inline-block}
 .gt-partes b{font-size:15px}
 .cifra.total{border-top:2px solid var(--line);font-weight:700}
 .cifra.total span{color:var(--fg)}
+.giro-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.giro-top h2{margin:0}
+.giro-cols{display:grid;grid-template-columns:1fr;gap:14px;margin-top:8px}
+@media (min-width:640px){.giro-cols{grid-template-columns:1fr 1fr}}
+.giro-cols small{display:block;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+.giro .cifra.total b{color:var(--green)}
+.tarjeta.giro-mini{display:grid;grid-template-columns:1fr 1fr;gap:10px;color:inherit;text-decoration:none}
+.giro-mini small{display:block;font-size:12px;color:var(--muted)}
+.giro-mini b{font-size:16px;color:var(--navy)}
+.giro-mini b.verde-txt{color:var(--green)}
+@media (prefers-color-scheme: dark){.giro-mini b{color:#C9D8F2}}

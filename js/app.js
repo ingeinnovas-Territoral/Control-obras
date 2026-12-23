@@ -300,6 +300,10 @@ async function restaurarCopia(e) {
   catch (err) { alert(err.message); }
 }
 
+// Descuentos que hace la entidad en cada pago (retenciones, estampillas, IVA…), sobre el valor del presupuesto oficial
+const DESCUENTO_DEF = 4.5;
+const descuentoPct = o => (o?.descuentoPct === "" || o?.descuentoPct == null || isNaN(Number(o.descuentoPct))) ? DESCUENTO_DEF : Number(o.descuentoPct);
+
 // ------------------------------------------------------------------ OBRA: crear / editar datos
 async function vistaDatosObra(id) {
   const o = id ? await db.uno("obras", id) : { empresa: "FLASSSERVIC S.A.S.", inicio: hoy(), plazo: 60 };
@@ -316,6 +320,7 @@ async function vistaDatosObra(id) {
       o.plazo = Number(o.plazo) || 0; o.aiu = o.aiu === "" ? "" : Number(o.aiu);
       o.valor = o.valor === "" ? "" : Number(String(o.valor).replace(/[^\d]/g, "")) || "";
       o.anticipoPct = o.anticipoPct === "" ? "" : Number(o.anticipoPct);
+      o.descuentoPct = (o.descuentoPct ?? "") === "" ? "" : Number(String(o.descuentoPct).replace(",", "."));
       if (!o.creado) o.creado = new Date().toISOString();
       await db.guardar("obras", o);
       if (docPendiente) { docPendiente.obraId = o.id; await db.guardar("documentos", docPendiente); }
@@ -382,6 +387,9 @@ async function vistaDatosObra(id) {
     campo("Residente de obra", "residente"),
     campo("Supervisor / interventor", "supervisor"),
     campo("AIU % (solo si el presupuesto no trae VALOR TOTAL)", "aiu", "number", { step: "0.01", inputmode: "decimal" }),
+    h("label", { class: "campo" }, h("span", {}, "Descuentos de la entidad en cada pago (%)"),
+      h("input", { name: "descuentoPct", type: "number", step: "0.01", inputmode: "decimal", value: o.descuentoPct ?? "", placeholder: String(DESCUENTO_DEF).replace(".", ",") }),
+      h("small", { class: "nota" }, `Retenciones, estampillas, IVA e impuestos que la entidad descuenta sobre el presupuesto oficial. Si lo deja vacío se usa ${String(DESCUENTO_DEF).replace(".", ",")} %.`)),
     h("button", { class: "btn grande", type: "submit" }, id ? "Guardar cambios" : "Crear obra"));
   function mostrarRevision(datos) {
     const campos = [["empresa", "Contratista"], ["tipoDoc", "Tipo de documento", true], ["contrato", "N.º"], ["nombre", "Objeto", false, "objeto"], ["entidad", "Entidad contratante"],
@@ -421,6 +429,9 @@ async function vistaResumen(id) {
     h("div", { class: "anillo" }, anillo(d.avance),
       h("div", { class: "anillo-txt" }, d.cd ? [h("span", {}, "Ejecutado"), h("b", {}, pesos(d.cdEj * d.factor)), h("span", {}, "de " + pesos(d.cd * d.factor))]
         : [h("span", {}, "Avance de obra"), h("b", {}, o.valor ? pesos(o.valor) : "—"), h("span", {}, "Cargue el presupuesto en Más")])),
+    d.cd ? h("a", { class: "tarjeta giro-mini", href: `#/obra/${id}/tablero` },
+      h("div", {}, h("small", {}, "Presupuesto oficial"), h("b", {}, pesos(d.cd * d.factor))),
+      h("div", {}, h("small", {}, `Posible giro (−${pctTxt(descuentoPct(o) / 100)})`), h("b", { class: "verde-txt" }, pesos(d.cd * d.factor * (1 - descuentoPct(o) / 100))))) : null,
     h("div", { class: "kpis" },
       kpi("Tiempo", o.plazo ? `Día ${Math.min(d.dias, o.plazo)}/${o.plazo}` : "—", o.plazo ? pct(d.tiempo) + " del plazo" : "Sin plazo"),
       kpi("Bitácora", d.bitacora.length + (d.bitacora.length === 1 ? " día" : " días"), "registrados"),
@@ -759,6 +770,23 @@ const sinT = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toL
 // a quién se le carga cada gasto (mismas agrupaciones del tablero)
 const quienGasto = g => { const i = sinT(g.inversionista); return i.startsWith("hector") ? "Héctor Suárez" : i.startsWith("andres") ? "Andrés Correa" : i ? "Otros" : "Sin asignar"; };
 const tipoGasto = g => TIPOS_GASTO.find(x => sinT(x) === sinT(g.tipo)) || "Otros";
+const pctTxt = p => (Math.round(p * 10000) / 100).toLocaleString("es-CO") + " %";
+// ¿Cuánto nos van a girar? Presupuesto oficial menos los descuentos de la entidad
+function tarjetaGiro(id, valorContrato, ejecutado, pDesc) {
+  if (!valorContrato) return null;
+  return h("section", { class: "tarjeta giro" },
+    h("div", { class: "giro-top" }, h("h2", {}, "¿Cuánto nos van a girar?"), h("a", { class: "chip", href: `#/obra/${id}/datos` }, `Descuento ${pctTxt(pDesc)} ›`)),
+    h("div", { class: "giro-cols" },
+      h("div", {}, h("small", {}, "Contrato completo"),
+        h("div", { class: "cifra" }, h("span", {}, "Presupuesto oficial"), h("b", {}, pesos(valorContrato))),
+        h("div", { class: "cifra" }, h("span", {}, `(−) Descuentos ${pctTxt(pDesc)}`), h("b", {}, pesos(valorContrato * pDesc))),
+        h("div", { class: "cifra total" }, h("span", {}, "= Posible giro"), h("b", {}, pesos(valorContrato * (1 - pDesc))))),
+      h("div", {}, h("small", {}, "Por lo ejecutado a la fecha"),
+        h("div", { class: "cifra" }, h("span", {}, "Ejecutado"), h("b", {}, pesos(ejecutado))),
+        h("div", { class: "cifra" }, h("span", {}, `(−) Descuentos ${pctTxt(pDesc)}`), h("b", {}, pesos(ejecutado * pDesc))),
+        h("div", { class: "cifra total" }, h("span", {}, "= Posible giro"), h("b", {}, pesos(ejecutado * (1 - pDesc)))))),
+    h("p", { class: "nota" }, "Descuento que la entidad aplica en cada pago sobre el presupuesto oficial (retenciones, estampillas, IVA, impuestos). Se cambia en Datos de la obra."));
+}
 async function vistaTablero(id) {
   const d = await cargarObra(id); const o = d.obra;
   const gastos = await db.deObra("gastos", id);
@@ -766,7 +794,8 @@ async function vistaTablero(id) {
   const gastado = gastos.reduce((t, g) => t + (Number(g.valor) || 0), 0);
   const utilidad = ejecutado - gastado;
   const kc = await datosContratos(id);
-  const utilReal = utilidad - kc.porPagar;
+  const pDesc = descuentoPct(o) / 100, descEj = ejecutado * pDesc, descTotal = valorContrato * pDesc;
+  const utilReal = utilidad - kc.porPagar - descEj;
   const avance = valorContrato ? ejecutado / valorContrato : 0;
   const norm = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
   const porTipo = Object.fromEntries(TIPOS_GASTO.map(t => [t, 0]));
@@ -804,8 +833,10 @@ async function vistaTablero(id) {
       h("div", { class: "cifra" }, h("span", {}, "Ejecutado (con AIU)"), h("b", {}, pesos(ejecutado))),
       h("div", { class: "cifra" }, h("span", {}, "(−) Gastado (ya pagado)"), h("b", {}, pesos(gastado))),
       h("a", { class: "cifra", href: `#/obra/${id}/contratos` }, h("span", {}, `(−) Por pagar (saldos de ${kc.contratos.length} contrato(s)) ›`), h("b", {}, pesos(kc.porPagar))),
-      h("div", { class: "cifra total" }, h("span", {}, "= Gasto total (pagado + por pagar)"), h("b", {}, pesos(gastado + kc.porPagar))),
+      h("a", { class: "cifra", href: `#/obra/${id}/datos` }, h("span", {}, `(−) Descuentos de la entidad (${pctTxt(pDesc)} de lo ejecutado) ›`), h("b", {}, pesos(descEj))),
+      h("div", { class: "cifra total" }, h("span", {}, "Gasto total (pagado + por pagar)"), h("b", {}, pesos(gastado + kc.porPagar))),
       h("div", { class: "cifra" }, h("span", {}, "Margen sobre lo ejecutado"), h("b", {}, ejecutado ? pct(utilReal / ejecutado) : "—"))),
+    tarjetaGiro(id, valorContrato, ejecutado, pDesc),
     h("section", { class: "tarjeta" }, h("h2", {}, "Tiempo vs avance"), curva(d, gastos, valorContrato)),
     h("section", { class: "tarjeta" }, h("h2", {}, "¿En qué se gastó?"), gastado ? barras(porTipo, gastado, "tipo") : h("div", { class: "nota" }, "Sin gastos registrados.")),
     h("section", { class: "tarjeta" }, h("h2", {}, "¿Quién ha financiado la obra?"), gastado ? [h("p", { class: "nota" }, "Toque un nombre para ver sus gastos."), barras(porInv, gastado, "quien")] : h("div", { class: "nota" }, "Sin gastos registrados.")),
@@ -1877,5 +1908,5 @@ iniciarNube({ alRecibir: alRecibirNube });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
 // versión visible en el inicio, para saber si el celular ya tomó la actualización
-const VERSION_APP = "41";
+const VERSION_APP = "42";
 if (navigator.storage?.persist) navigator.storage.persist();
